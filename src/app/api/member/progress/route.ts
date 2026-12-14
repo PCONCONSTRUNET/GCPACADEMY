@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { upsertLessonProgressD1 } from "@/lib/cloudflare/d1";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,20 +30,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 
-    const { error } = await supabase.from("lesson_progress").upsert(
-      {
-        user_id: user.id,
-        lesson_id: lessonId,
-        course_id: courseId,
-        completed,
-        completed_at: completed ? new Date().toISOString() : null,
-        last_watched_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,lesson_id" }
-    );
+    const savedD1 = await upsertLessonProgressD1({
+      userId: user.id,
+      lessonId,
+      courseId,
+      completed,
+    });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    if (!savedD1) {
+      const { error } = await supabase.from("lesson_progress").upsert(
+        {
+          user_id: user.id,
+          lesson_id: lessonId,
+          course_id: courseId,
+          completed,
+          completed_at: completed ? new Date().toISOString() : null,
+          last_watched_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id,lesson_id" }
+      );
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
     }
 
     return NextResponse.json({ ok: true, completed });

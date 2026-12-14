@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import {
+  hasPaymentReminderD1,
+  insertPaymentReminderD1,
+  listPushSubscriptionsByUserD1,
+} from "@/lib/cloudflare/d1";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatDateBR, getDaysRemaining } from "@/lib/format";
 import {
@@ -89,13 +94,18 @@ async function runReminders(request: Request) {
 
     const dueDateRef = String(sub.current_period_end).slice(0, 10);
 
-    const { data: alreadySent } = await db
-      .from("payment_reminders")
-      .select("id")
-      .eq("subscription_id", sub.id)
-      .eq("stage", stage)
-      .eq("due_date_ref", dueDateRef)
-      .maybeSingle();
+    const alreadySentD1 = await hasPaymentReminderD1(sub.id, stage, dueDateRef);
+    let alreadySent = alreadySentD1 === true;
+    if (alreadySentD1 === null) {
+      const { data: existing } = await db
+        .from("payment_reminders")
+        .select("id")
+        .eq("subscription_id", sub.id)
+        .eq("stage", stage)
+        .eq("due_date_ref", dueDateRef)
+        .maybeSingle();
+      alreadySent = Boolean(existing);
+    }
 
     if (alreadySent) continue;
 
@@ -113,10 +123,14 @@ async function runReminders(request: Request) {
     });
 
     // Dispara Web Push para todos os aparelhos do usuário
-    const { data: pushRows } = await db
-      .from("push_subscriptions")
-      .select("*")
-      .eq("user_id", sub.user_id);
+    let pushRows = await listPushSubscriptionsByUserD1(sub.user_id);
+    if (pushRows === null) {
+      const { data } = await db
+        .from("push_subscriptions")
+        .select("endpoint, p256dh, auth")
+        .eq("user_id", sub.user_id);
+      pushRows = data || [];
+    }
 
     let pushed = false;
     for (const p of pushRows || []) {
@@ -145,14 +159,24 @@ async function runReminders(request: Request) {
       if (emailed) emailSentCount++;
     }
 
-    await db.from("payment_reminders").insert({
-      subscription_id: sub.id,
-      user_id: sub.user_id,
+    const insertedD1 = await insertPaymentReminderD1({
+      subscriptionId: sub.id,
+      userId: sub.user_id,
       stage,
-      due_date_ref: dueDateRef,
-      push_sent: pushed,
-      email_sent: emailed,
+      dueDateRef,
+      pushSent: pushed,
+      emailSent: emailed,
     });
+    if (!insertedD1) {
+      await db.from("payment_reminders").insert({
+        subscription_id: sub.id,
+        user_id: sub.user_id,
+        stage,
+        due_date_ref: dueDateRef,
+        push_sent: pushed,
+        email_sent: emailed,
+      });
+    }
 
     processed++;
   }

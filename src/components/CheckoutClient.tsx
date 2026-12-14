@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import { CardIcon, PixIcon } from "@/components/PaymentMethodIcon";
 import {
   detectCardBrandLocal,
@@ -131,6 +132,8 @@ export function CheckoutClient({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Estado do Modal de Pix (janela pendente de 30 minutos)
   const [pixResult, setPixResult] = useState<PixResponse | null>(null);
@@ -496,11 +499,15 @@ export function CheckoutClient({
         customerCpf,
         customerPassword: initialUser ? undefined : customerPassword,
         couponCode: appliedCoupon?.code || "",
+        turnstileToken,
         ...cardPayload,
       }),
     });
 
     const data = await res.json();
+    if (!res.ok && cardPayload?.mode !== "charge") {
+      setTurnstileResetKey((k) => k + 1);
+    }
     return { ok: res.ok, status: res.status, data };
   }
 
@@ -1168,6 +1175,12 @@ export function CheckoutClient({
                 {errorMsg}
               </div>
             )}
+
+            <TurnstileWidget
+              theme="light"
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
 
             <button
               type="submit"

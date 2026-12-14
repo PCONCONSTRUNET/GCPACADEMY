@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { invalidateCatalogCache, KV_KEYS } from "@/lib/cloudflare/kv";
 import { slugifyLinkTitle } from "@/lib/card-utils";
 import { isSupabaseConfigured } from "@/lib/env";
 import { fulfillApprovedPayment } from "@/lib/fulfillment";
@@ -38,6 +39,24 @@ async function requireAdmin() {
   return { preview: false, admin: createAdminClient() || supabase };
 }
 
+const ACTION_CACHE_KEYS: Record<string, string[]> = {
+  upsert_course: [KV_KEYS.PUBLISHED_COURSES],
+  delete_course: [KV_KEYS.PUBLISHED_COURSES],
+  upsert_module: [KV_KEYS.PUBLISHED_COURSES],
+  delete_module: [KV_KEYS.PUBLISHED_COURSES],
+  upsert_lesson: [KV_KEYS.PUBLISHED_COURSES],
+  delete_lesson: [KV_KEYS.PUBLISHED_COURSES],
+  upsert_material: [KV_KEYS.PUBLISHED_COURSES],
+  delete_material: [KV_KEYS.PUBLISHED_COURSES],
+  upsert_plan: [KV_KEYS.ACTIVE_PLANS],
+  delete_plan: [KV_KEYS.ACTIVE_PLANS],
+  upsert_social_link: [KV_KEYS.ACTIVE_SOCIAL_LINKS],
+  delete_social_link: [KV_KEYS.ACTIVE_SOCIAL_LINKS],
+  update_settings: [KV_KEYS.SITE_SETTINGS],
+  update_gateway_settings: [KV_KEYS.SITE_SETTINGS],
+  disconnect_mercadopago: [KV_KEYS.SITE_SETTINGS],
+};
+
 export async function POST(request: Request) {
   try {
     const { preview, admin } = await requireAdmin();
@@ -47,9 +66,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, preview: true, action: body.action });
     }
 
-    const p = body.payload || {};
+    const response = await executeAdminAction(admin, body);
+    const cacheKeys = ACTION_CACHE_KEYS[body.action];
+    if (cacheKeys && response.ok) {
+      await invalidateCatalogCache(cacheKeys);
+    }
+    return response;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "INTERNAL";
+    if (msg === "UNAUTHORIZED") return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    if (msg === "FORBIDDEN") return NextResponse.json({ error: "Acesso restrito a administradores." }, { status: 403 });
+    return NextResponse.json({ error: "Erro interno no servidor." }, { status: 500 });
+  }
+}
 
-    switch (body.action) {
+async function executeAdminAction(
+  admin: NonNullable<Awaited<ReturnType<typeof requireAdmin>>["admin"]>,
+  body: { action: string; payload: Record<string, unknown> }
+) {
+  const p = body.payload || {};
+
+  switch (body.action) {
       case "upsert_course": {
         const record = {
           ...(p.id ? { id: String(p.id) } : {}),
@@ -846,10 +883,4 @@ export async function POST(request: Request) {
       default:
         return NextResponse.json({ error: "Ação desconhecida." }, { status: 400 });
     }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "INTERNAL";
-    if (msg === "UNAUTHORIZED") return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
-    if (msg === "FORBIDDEN") return NextResponse.json({ error: "Acesso restrito a administradores." }, { status: 403 });
-    return NextResponse.json({ error: "Erro interno no servidor." }, { status: 500 });
-  }
 }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { extractClientIp, verifyTurnstileToken } from "@/lib/cloudflare/turnstile";
 import { evaluateCouponForCheckout } from "@/lib/coupon-utils";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/env";
 import { fulfillApprovedPayment } from "@/lib/fulfillment";
@@ -42,6 +43,7 @@ interface CheckoutBody {
   customerCpf: string;
   customerPassword?: string;
   couponCode?: string;
+  turnstileToken?: string;
   cardToken?: string;
   paymentMethodId?: string;
   issuerId?: string | number | null;
@@ -63,6 +65,19 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as CheckoutBody;
+
+    if (body.mode !== "charge") {
+      const turnstile = await verifyTurnstileToken(
+        body.turnstileToken,
+        extractClientIp(request)
+      );
+      if (!turnstile.ok) {
+        return NextResponse.json(
+          { error: "Confirme a verificação de segurança (Cloudflare Turnstile) para continuar." },
+          { status: 400 }
+        );
+      }
+    }
 
     if (!body.customerName?.trim() || !body.customerEmail?.trim()) {
       return NextResponse.json(

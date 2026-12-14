@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { isTurnstileEnabledClient, TurnstileWidget } from "@/components/TurnstileWidget";
 import {
   createAdminBrowserClient,
   createClient,
@@ -42,6 +43,8 @@ export function LoginForm({ defaultNext, mode = "auto" }: LoginFormProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [urlAdminContext, setUrlAdminContext] = useState(false);
   const [restoringSession, setRestoringSession] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -115,6 +118,20 @@ export function LoginForm({ defaultNext, mode = "auto" }: LoginFormProps) {
         isAdminUi ? "/nadmin" : defaultNext || "/membros"
       );
       return;
+    }
+
+    if (isTurnstileEnabledClient()) {
+      const verifyRes = await fetch("/api/auth/turnstile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: turnstileToken }),
+      }).catch(() => null);
+      if (!verifyRes || !verifyRes.ok) {
+        setMessage("Confirme a verificação de segurança (Cloudflare Turnstile) para continuar.");
+        setTurnstileResetKey((k) => k + 1);
+        setLoading(false);
+        return;
+      }
     }
 
     // 1. Login direto no Painel Admin (sessão isolada em gcp-admin-auth)
@@ -396,6 +413,12 @@ export function LoginForm({ defaultNext, mode = "auto" }: LoginFormProps) {
                 </div>
               )}
 
+              <TurnstileWidget
+                theme="dark"
+                onToken={setTurnstileToken}
+                resetKey={turnstileResetKey}
+              />
+
               <button
                 type="submit"
                 disabled={loading}
@@ -579,6 +602,12 @@ export function LoginForm({ defaultNext, mode = "auto" }: LoginFormProps) {
                 )}
               </div>
             )}
+
+            <TurnstileWidget
+              theme="light"
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
 
             <button
               type="submit"

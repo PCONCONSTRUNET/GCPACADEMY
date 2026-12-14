@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { deletePushSubscriptionD1, upsertPushSubscriptionD1 } from "@/lib/cloudflare/d1";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,19 +27,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 
-    const { error } = await supabase.from("push_subscriptions").upsert(
-      {
-        user_id: user.id,
-        endpoint: body.endpoint,
-        p256dh: body.keys.p256dh,
-        auth: body.keys.auth,
-        user_agent: request.headers.get("user-agent") || null,
-      },
-      { onConflict: "endpoint" }
-    );
+    const userAgent = request.headers.get("user-agent") || null;
+    const savedD1 = await upsertPushSubscriptionD1({
+      userId: user.id,
+      endpoint: body.endpoint,
+      p256dh: body.keys.p256dh,
+      auth: body.keys.auth,
+      userAgent,
+    });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+    if (!savedD1) {
+      const { error } = await supabase.from("push_subscriptions").upsert(
+        {
+          user_id: user.id,
+          endpoint: body.endpoint,
+          p256dh: body.keys.p256dh,
+          auth: body.keys.auth,
+          user_agent: userAgent,
+        },
+        { onConflict: "endpoint" }
+      );
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
     }
 
     return NextResponse.json({ ok: true });
@@ -61,11 +73,14 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 
-    await supabase
-      .from("push_subscriptions")
-      .delete()
-      .eq("user_id", user.id)
-      .eq("endpoint", endpoint);
+    const deletedD1 = await deletePushSubscriptionD1(user.id, endpoint);
+    if (!deletedD1) {
+      await supabase
+        .from("push_subscriptions")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("endpoint", endpoint);
+    }
 
     return NextResponse.json({ ok: true });
   } catch {

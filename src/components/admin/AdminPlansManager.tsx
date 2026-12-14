@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { PaymentMethodIcon } from "@/components/PaymentMethodIcon";
 import { formatBRL, formatIntervalLabel } from "@/lib/format";
-import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/env";
+import { uploadAdminMedia } from "@/lib/media-upload";
 import type { BillingInterval, PaymentMethod, Plan } from "@/types/database";
 
 const QUICK_INCLUSION_OPTIONS = [
@@ -155,8 +156,7 @@ export function AdminPlansManager({
   }
 
   async function handleUploadPlanImage(file: File) {
-    const supabase = createClient();
-    if (!supabase) {
+    if (!isSupabaseConfigured()) {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
@@ -170,17 +170,12 @@ export function AdminPlansManager({
 
     setUploadingPhoto(true);
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const filePath = `plans/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
-      const { error } = await supabase.storage.from("media").upload(filePath, file, {
-        upsert: true,
-      });
-      if (error) {
+      const url = await uploadAdminMedia(file, "plans");
+      if (!url) {
         notify("Não foi possível enviar para o Storage. Cole a URL da foto se preferir.");
         return;
       }
-      const { data: pub } = supabase.storage.from("media").getPublicUrl(filePath);
-      setPlanForm((f) => ({ ...f, image_url: pub.publicUrl }));
+      setPlanForm((f) => ({ ...f, image_url: url }));
       notify("Foto do plano enviada!");
     } finally {
       setUploadingPhoto(false);

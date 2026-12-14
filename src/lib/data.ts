@@ -1,3 +1,9 @@
+import {
+  listAllLessonProgressD1,
+  listLessonProgressByUserD1,
+  listPaymentRemindersD1,
+} from "@/lib/cloudflare/d1";
+import { cachedWithKV, KV_KEYS } from "@/lib/cloudflare/kv";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   PREVIEW_BROADCASTS,
@@ -61,87 +67,95 @@ function normalizeSettings(raw: SiteSettings | null | undefined): SiteSettings {
 
 export async function getSiteSettings(): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) return PREVIEW_SETTINGS;
-  const supabase = await createClient();
-  if (!supabase) return PREVIEW_SETTINGS;
-  const { data, error } = await supabase.from("site_settings").select("*").eq("id", 1).single();
-  if (error) return PREVIEW_SETTINGS;
-  return normalizeSettings(data as SiteSettings | null);
+  return cachedWithKV(KV_KEYS.SITE_SETTINGS, async () => {
+    const supabase = await createClient();
+    if (!supabase) return PREVIEW_SETTINGS;
+    const { data, error } = await supabase.from("site_settings").select("*").eq("id", 1).single();
+    if (error) return PREVIEW_SETTINGS;
+    return normalizeSettings(data as SiteSettings | null);
+  });
 }
 
 export async function getActivePlans(): Promise<Plan[]> {
   if (!isSupabaseConfigured()) return PREVIEW_PLANS;
-  const supabase = await createClient();
-  if (!supabase) return PREVIEW_PLANS;
-  const { data, error } = await supabase
-    .from("plans")
-    .select("*")
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  if (error) return PREVIEW_PLANS;
-  return ((data as Plan[] | null) || []).map(normalizePlan);
+  return cachedWithKV(KV_KEYS.ACTIVE_PLANS, async () => {
+    const supabase = await createClient();
+    if (!supabase) return PREVIEW_PLANS;
+    const { data, error } = await supabase
+      .from("plans")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+    if (error) return PREVIEW_PLANS;
+    return ((data as Plan[] | null) || []).map(normalizePlan);
+  });
 }
 
 export async function getActiveSocialLinks(): Promise<SocialLink[]> {
   if (!isSupabaseConfigured()) return PREVIEW_SOCIAL_LINKS;
-  const supabase = await createClient();
-  if (!supabase) return PREVIEW_SOCIAL_LINKS;
-  const { data, error } = await supabase
-    .from("social_links")
-    .select("*")
-    .eq("is_active", true)
-    .order("sort_order", { ascending: true });
-  if (error) return PREVIEW_SOCIAL_LINKS;
-  return (data as SocialLink[] | null) || [];
+  return cachedWithKV(KV_KEYS.ACTIVE_SOCIAL_LINKS, async () => {
+    const supabase = await createClient();
+    if (!supabase) return PREVIEW_SOCIAL_LINKS;
+    const { data, error } = await supabase
+      .from("social_links")
+      .select("*")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+    if (error) return PREVIEW_SOCIAL_LINKS;
+    return (data as SocialLink[] | null) || [];
+  });
 }
 
 export async function getPublishedCoursesWithCurriculum(): Promise<CourseWithCurriculum[]> {
   if (!isSupabaseConfigured()) return PREVIEW_COURSES;
-  const supabase = await createClient();
-  if (!supabase) return PREVIEW_COURSES;
+  return cachedWithKV(KV_KEYS.PUBLISHED_COURSES, async () => {
+    const supabase = await createClient();
+    if (!supabase) return PREVIEW_COURSES;
 
-  const [
-    { data: courses, error },
-    { data: modules },
-    { data: lessons },
-    { data: materials },
-  ] = await Promise.all([
-    supabase
-      .from("courses")
-      .select("*")
-      .eq("is_published", true)
-      .order("sort_order", { ascending: true }),
-    supabase.from("modules").select("*").order("sort_order", { ascending: true }),
-    supabase
-      .from("lessons")
-      .select(
-        "id, module_id, course_id, title, description, video_provider, video_url, duration_minutes, is_free_preview, sort_order"
-      )
-      .order("sort_order", { ascending: true }),
-    supabase.from("lesson_materials").select("*"),
-  ]);
+    const [
+      { data: courses, error },
+      { data: modules },
+      { data: lessons },
+      { data: materials },
+    ] = await Promise.all([
+      supabase
+        .from("courses")
+        .select("*")
+        .eq("is_published", true)
+        .order("sort_order", { ascending: true }),
+      supabase.from("modules").select("*").order("sort_order", { ascending: true }),
+      supabase
+        .from("lessons")
+        .select(
+          "id, module_id, course_id, title, description, video_provider, video_url, duration_minutes, is_free_preview, sort_order"
+        )
+        .order("sort_order", { ascending: true }),
+      supabase.from("lesson_materials").select("*"),
+    ]);
 
-  if (error) return PREVIEW_COURSES;
-  if (!courses?.length) return [];
+    if (error) return PREVIEW_COURSES;
+    if (!courses?.length) return [];
 
-  return courses.map((course) => {
-    const courseModules = (modules || [])
-      .filter((m) => m.course_id === course.id)
-      .map((mod) => ({
-        ...mod,
-        lessons: (lessons || [])
-          .filter((l) => l.module_id === mod.id)
-          .map((l) => ({
-            ...l,
-            materials: ((materials || []) as LessonMaterial[]).filter(
-              (mat) => mat.lesson_id === l.id
-            ),
-          })),
-      }));
+    return courses.map((course) => {
+      const courseModules = (modules || [])
+        .filter((m) => m.course_id === course.id)
+        .map((mod) => ({
+          ...mod,
+          lessons: (lessons || [])
+            .filter((l) => l.module_id === mod.id)
+            .map((l) => ({
+              ...l,
+              materials: ((materials || []) as LessonMaterial[]).filter(
+                (mat) => mat.lesson_id === l.id
+              ),
+            })),
+        }));
 
-    return {
-      ...course,
-      modules: courseModules,
-    } as CourseWithCurriculum;
+      return {
+        ...course,
+        modules: courseModules,
+      } as CourseWithCurriculum;
+    });
   });
 }
 
@@ -209,7 +223,12 @@ export async function getMemberPortalData() {
       .select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
-    supabase.from("lesson_progress").select("*").eq("user_id", user.id),
+    (async () => {
+      const d1Rows = await listLessonProgressByUserD1(user.id);
+      if (d1Rows !== null) return { data: d1Rows };
+      const { data } = await supabase.from("lesson_progress").select("*").eq("user_id", user.id);
+      return { data };
+    })(),
     supabase
       .from("member_broadcasts")
       .select("*")
@@ -347,9 +366,22 @@ export async function getAdminDashboardData() {
     adminClient.from("payments").select("*").order("created_at", { ascending: false }),
     adminClient.from("coupons").select("*").order("created_at", { ascending: false }),
     adminClient.from("member_broadcasts").select("*").order("created_at", { ascending: false }),
-    adminClient.from("lesson_progress").select("*"),
+    (async () => {
+      const d1Rows = await listAllLessonProgressD1();
+      if (d1Rows !== null) return { data: d1Rows };
+      const { data } = await adminClient.from("lesson_progress").select("*");
+      return { data };
+    })(),
     adminClient.from("refund_requests").select("*").order("created_at", { ascending: false }),
-    adminClient.from("payment_reminders").select("*").order("created_at", { ascending: false }),
+    (async () => {
+      const d1Rows = await listPaymentRemindersD1();
+      if (d1Rows !== null) return { data: d1Rows };
+      const { data } = await adminClient
+        .from("payment_reminders")
+        .select("*")
+        .order("created_at", { ascending: false });
+      return { data };
+    })(),
     adminClient.from("social_links").select("*").order("sort_order", { ascending: true }),
     adminClient.from("payment_links").select("*").order("created_at", { ascending: false }),
     adminClient

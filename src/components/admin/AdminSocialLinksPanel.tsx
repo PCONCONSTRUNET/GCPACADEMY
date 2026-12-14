@@ -12,7 +12,8 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/env";
+import { uploadAdminMedia } from "@/lib/media-upload";
 import type { SocialLink } from "@/types/database";
 
 interface AdminSocialLinksPanelProps {
@@ -73,8 +74,7 @@ export function AdminSocialLinksPanel({
   }
 
   async function handleUploadIcon(file: File) {
-    const supabase = createClient();
-    if (!supabase) {
+    if (!isSupabaseConfigured()) {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
@@ -88,17 +88,12 @@ export function AdminSocialLinksPanel({
 
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop() || "png";
-      const filePath = `social/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
-      const { error } = await supabase.storage.from("media").upload(filePath, file, {
-        upsert: true,
-      });
-      if (error) {
+      const url = await uploadAdminMedia(file, "social");
+      if (!url) {
         notify("Erro ao enviar imagem. Cole uma URL direta se preferir.");
         return;
       }
-      const { data: pub } = supabase.storage.from("media").getPublicUrl(filePath);
-      setForm((f) => ({ ...f, icon_url: pub.publicUrl }));
+      setForm((f) => ({ ...f, icon_url: url }));
       notify("Imagem do ícone enviada!");
     } finally {
       setUploading(false);

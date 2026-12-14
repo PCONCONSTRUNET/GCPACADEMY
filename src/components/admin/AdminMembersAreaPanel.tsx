@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { AdminPlansManager } from "@/components/admin/AdminPlansManager";
 import { formatBRL, formatDateBR } from "@/lib/format";
-import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/env";
+import { uploadAdminMedia } from "@/lib/media-upload";
 import type {
   CourseWithCurriculum,
   LessonMaterial,
@@ -396,11 +397,10 @@ export function AdminMembersAreaPanel({
 
   async function handleUploadStorageFile(
     file: File,
-    folder: string,
+    folder: "courses" | "materials",
     onUrl: (url: string) => void
   ) {
-    const supabase = createClient();
-    if (!supabase) {
+    if (!isSupabaseConfigured()) {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
@@ -414,17 +414,12 @@ export function AdminMembersAreaPanel({
 
     setUploadingFile(true);
     try {
-      const ext = file.name.split(".").pop() || "bin";
-      const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
-      const { error } = await supabase.storage.from("media").upload(filePath, file, {
-        upsert: true,
-      });
-      if (error) {
+      const url = await uploadAdminMedia(file, folder);
+      if (!url) {
         notify("Erro ao enviar arquivo. Cole uma URL direta se preferir.");
         return;
       }
-      const { data: pub } = supabase.storage.from("media").getPublicUrl(filePath);
-      onUrl(pub.publicUrl);
+      onUrl(url);
       notify("Arquivo enviado com sucesso!");
     } finally {
       setUploadingFile(false);
