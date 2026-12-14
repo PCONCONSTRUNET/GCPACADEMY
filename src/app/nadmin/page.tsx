@@ -58,6 +58,7 @@ export default async function AdminPage({
     params.tab === "clients" ||
     params.tab === "refunds" ||
     params.tab === "members_area" ||
+    params.tab === "audit" ||
     params.tab === "settings"
       ? params.tab
       : "overview";
@@ -81,6 +82,7 @@ export default async function AdminPage({
       paymentReminders={data.paymentReminders}
       socialLinks={data.socialLinks}
       paymentLinks={data.paymentLinks}
+      auditLogs={data.auditLogs}
       gatewaySecretStatus={data.gatewaySecretStatus}
       initialTab={initialTab}
       initialOAuthFeedback={resolveOAuthFeedback(

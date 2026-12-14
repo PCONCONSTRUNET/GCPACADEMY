@@ -1,3 +1,4 @@
+import { listAuditLogsD1, type AuditLogEntry } from "@/lib/cloudflare/audit";
 import {
   listAllLessonProgressD1,
   listLessonProgressByUserD1,
@@ -298,25 +299,35 @@ export async function getMemberPortalData() {
 }
 
 export async function getAdminDashboardData() {
+  const [kvVideo, auditLogs] = await Promise.all([
+    kvGet<{ url: string | null }>(KV_KEYS.PRESENTATION_VIDEO),
+    listAuditLogsD1(250),
+  ]);
+
   if (!isSupabaseConfigured()) {
     return {
       isPreviewMode: true,
       currentAdmin: PREVIEW_MEMBERS[2],
-      settings: PREVIEW_SETTINGS,
+      settings: normalizeSettings({
+        ...PREVIEW_SETTINGS,
+        presentation_video_url:
+          PREVIEW_SETTINGS.presentation_video_url ?? kvVideo?.url ?? null,
+      }),
       plans: PREVIEW_PLANS,
       courses: PREVIEW_COURSES,
-      members: PREVIEW_MEMBERS,
-      subscriptions: PREVIEW_SUBSCRIPTIONS,
-      enrollments: PREVIEW_ENROLLMENTS,
-      payments: PREVIEW_PAYMENTS,
+      members: [] as Profile[],
+      subscriptions: [] as Subscription[],
+      enrollments: [] as Enrollment[],
+      payments: [] as Payment[],
       coupons: PREVIEW_COUPONS,
-      broadcasts: PREVIEW_BROADCASTS,
+      broadcasts: [] as MemberBroadcast[],
       lessonProgress: [] as LessonProgress[],
-      refundRequests: PREVIEW_REFUNDS,
-      profileChangeRequests: PREVIEW_PROFILE_CHANGE_REQUESTS,
-      paymentReminders: PREVIEW_REMINDERS,
+      refundRequests: [] as RefundRequest[],
+      profileChangeRequests: [] as ProfileChangeRequest[],
+      paymentReminders: [] as PaymentReminder[],
       socialLinks: PREVIEW_SOCIAL_LINKS,
-      paymentLinks: PREVIEW_PAYMENT_LINKS,
+      paymentLinks: [] as PaymentLink[],
+      auditLogs,
       gatewaySecretStatus: buildGatewaySecretStatus(null),
     };
   }
@@ -428,7 +439,6 @@ export async function getAdminDashboardData() {
       })),
   }));
 
-  const kvVideo = await kvGet<{ url: string | null }>(KV_KEYS.PRESENTATION_VIDEO);
   const rawAdminSettings = settings as SiteSettings | null;
   const mergedAdminSettings: SiteSettings | null = rawAdminSettings
     ? {
@@ -462,6 +472,7 @@ export async function getAdminDashboardData() {
           ? pl.accepted_methods
           : (["pix", "credit_card"] as PaymentMethod[]),
     })),
+    auditLogs: auditLogs as AuditLogEntry[],
     gatewaySecretStatus: buildGatewaySecretStatus(
       (gatewaySecrets as {
         mp_access_token?: string | null;

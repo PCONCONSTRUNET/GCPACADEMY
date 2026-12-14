@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { deletePushSubscriptionD1, upsertPushSubscriptionD1 } from "@/lib/cloudflare/d1";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -53,6 +54,17 @@ export async function POST(request: Request) {
       }
     }
 
+    await logAuditEvent({
+      category: "member",
+      action: "member.push_subscribe",
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: "member",
+      entityType: "push_subscription",
+      request,
+      details: { storage: savedD1 ? "d1" : "supabase" },
+    });
+
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Erro ao ativar notificações push." }, { status: 500 });
@@ -81,6 +93,17 @@ export async function DELETE(request: Request) {
         .eq("user_id", user.id)
         .eq("endpoint", endpoint);
     }
+
+    await logAuditEvent({
+      category: "member",
+      action: "member.push_unsubscribe",
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: "member",
+      entityType: "push_subscription",
+      request,
+      details: { storage: deletedD1 ? "d1" : "supabase" },
+    });
 
     return NextResponse.json({ ok: true });
   } catch {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { uploadToCloudflareR2 } from "@/lib/cloudflare/r2";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -52,6 +53,17 @@ export async function POST(request: Request) {
       contentType,
     });
     if (r2Result) {
+      await logAuditEvent({
+        category: "admin",
+        action: "admin.upload_media",
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: "admin",
+        entityType: "media",
+        entityId: filePath,
+        request,
+        details: { provider: "r2", folder, contentType, size: buffer.length },
+      });
       return NextResponse.json({ ok: true, url: r2Result.url, provider: "r2" });
     }
 
@@ -65,6 +77,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     const { data: pub } = admin.storage.from("media").getPublicUrl(filePath);
+    await logAuditEvent({
+      category: "admin",
+      action: "admin.upload_media",
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: "admin",
+      entityType: "media",
+      entityId: filePath,
+      request,
+      details: { provider: "supabase", folder, contentType, size: buffer.length },
+    });
     return NextResponse.json({ ok: true, url: pub.publicUrl, provider: "supabase" });
   } catch {
     return NextResponse.json({ error: "Erro ao processar upload." }, { status: 500 });

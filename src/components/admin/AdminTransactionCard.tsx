@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ChevronRight, Clock } from "lucide-react";
+import { AlertCircle, ChevronRight, Clock, FileText } from "lucide-react";
 import { PaymentMethodIcon } from "@/components/PaymentMethodIcon";
 import { formatBRL, formatDateTimeBR } from "@/lib/format";
 import {
@@ -13,12 +13,14 @@ interface AdminTransactionCardProps {
   payment: Payment;
   itemTitle: string;
   onClick: () => void;
+  onDownloadReceipt?: () => void;
 }
 
 export function AdminTransactionCard({
   payment,
   itemTitle,
   onClick,
+  onDownloadReceipt,
 }: AdminTransactionCardProps) {
   const isApproved = payment.status === "approved";
   const isPending = payment.status === "pending";
@@ -96,10 +98,17 @@ export function AdminTransactionCard({
       : "Assinatura";
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className={`w-full text-left rounded-2xl bg-white border border-zinc-300 border-l-4 ${accentBorder} p-3.5 sm:p-4 shadow-xs hover:border-emerald-500 hover:shadow-md active:scale-[0.995] transition flex items-center justify-between gap-3 group`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={`w-full text-left rounded-2xl bg-white border border-zinc-300 border-l-4 ${accentBorder} p-3.5 sm:p-4 shadow-xs hover:border-emerald-500 hover:shadow-md active:scale-[0.995] transition flex items-center justify-between gap-3 group cursor-pointer`}
     >
       <div className="flex items-start sm:items-center gap-3 min-w-0">
         <div className="w-10 h-10 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
@@ -154,6 +163,20 @@ export function AdminTransactionCard({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {onDownloadReceipt && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDownloadReceipt();
+            }}
+            title="Gerar / Baixar Comprovante PDF"
+            className="h-8 px-2.5 rounded-lg border border-zinc-300 bg-zinc-50 hover:bg-emerald-50 hover:border-emerald-400 text-[11px] font-bold text-zinc-800 inline-flex items-center gap-1 transition"
+          >
+            <FileText className="w-3.5 h-3.5 text-emerald-700" />
+            <span className="hidden sm:inline">Comprovante</span>
+          </button>
+        )}
         <div className="text-right space-y-1">
           <div className="font-display text-sm sm:text-base font-extrabold text-zinc-950 whitespace-nowrap">
             {formatBRL(payment.amount_cents)}
@@ -168,6 +191,6 @@ export function AdminTransactionCard({
         </div>
         <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition shrink-0" />
       </div>
-    </button>
+    </div>
   );
 }

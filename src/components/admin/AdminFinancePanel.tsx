@@ -23,7 +23,10 @@ import {
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { AdminPaymentDetailModal } from "@/components/admin/AdminPaymentDetailModal";
+import {
+  AdminPaymentDetailModal,
+  downloadQuickPaymentReceipt,
+} from "@/components/admin/AdminPaymentDetailModal";
 import { AdminPaymentLinksManager } from "@/components/admin/AdminPaymentLinksManager";
 import { AdminPlansManager } from "@/components/admin/AdminPlansManager";
 import { AdminTransactionCard } from "@/components/admin/AdminTransactionCard";
@@ -643,6 +646,19 @@ export function AdminFinancePanel({
                   payment={pay}
                   itemTitle={resolvePaymentItemTitle(pay)}
                   onClick={() => setSelectedPaymentId(pay.id)}
+                  onDownloadReceipt={async () => {
+                    try {
+                      await downloadQuickPaymentReceipt(
+                        pay,
+                        settings || PREVIEW_SETTINGS,
+                        plans,
+                        courses
+                      );
+                      notify("Comprovante PDF gerado!");
+                    } catch {
+                      notify("Não foi possível gerar o PDF do comprovante agora.");
+                    }
+                  }}
                 />
               ))}
             </div>

@@ -23,6 +23,7 @@ import {
   Printer,
   RotateCcw,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   TrendingUp,
@@ -42,11 +43,16 @@ import {
   clearServerSessionCookie,
   clearSessionBackup,
 } from "@/lib/supabase/session-persistence";
+import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
 import { AdminFinancePanel } from "@/components/admin/AdminFinancePanel";
 import { AdminGatewayPanel } from "@/components/admin/AdminGatewayPanel";
 import { AdminMembersAreaPanel } from "@/components/admin/AdminMembersAreaPanel";
 import { AdminMembersPanel } from "@/components/admin/AdminMembersPanel";
-import { AdminPaymentDetailModal } from "@/components/admin/AdminPaymentDetailModal";
+import {
+  AdminPaymentDetailModal,
+  downloadQuickPaymentReceipt,
+} from "@/components/admin/AdminPaymentDetailModal";
+import type { AuditLogEntry } from "@/lib/cloudflare/audit";
 import { AdminRefundsPanel } from "@/components/admin/AdminRefundsPanel";
 import { AdminSocialLinksPanel } from "@/components/admin/AdminSocialLinksPanel";
 import { AdminTransactionCard } from "@/components/admin/AdminTransactionCard";
@@ -108,6 +114,7 @@ interface AdminDashboardClientProps {
   paymentReminders: PaymentReminder[];
   socialLinks: SocialLink[];
   paymentLinks?: PaymentLink[];
+  auditLogs?: AuditLogEntry[];
   gatewaySecretStatus?: GatewaySecretStatus;
   initialTab?: AdminTab;
   initialOAuthFeedback?: { type: "success" | "error"; message: string } | null;
@@ -120,6 +127,7 @@ type AdminTab =
   | "finance"
   | "gateway"
   | "refunds"
+  | "audit"
   | "settings";
 
 export function AdminDashboardClient({
@@ -140,6 +148,7 @@ export function AdminDashboardClient({
   paymentReminders,
   socialLinks: initialSocialLinks,
   paymentLinks: initialPaymentLinks = [],
+  auditLogs = [],
   gatewaySecretStatus: initialSecretStatus = DEFAULT_SECRET_STATUS,
   initialTab = "overview",
   initialOAuthFeedback = null,
@@ -623,6 +632,7 @@ export function AdminDashboardClient({
     { id: "finance", label: "Financeiro", shortLabel: "Financeiro", icon: CreditCard },
     { id: "gateway", label: "Mercado Pago", shortLabel: "Mercado Pago", icon: Plug },
     { id: "refunds", label: "Reembolsos", shortLabel: "Reembolso", icon: RotateCcw, badge: pendingRefundsCount },
+    { id: "audit", label: "Auditoria Geral", shortLabel: "Auditoria", icon: ShieldAlert },
     { id: "settings", label: "Configurações", shortLabel: "Config", icon: Settings },
   ];
 
@@ -1379,6 +1389,14 @@ export function AdminDashboardClient({
                           payment={pay}
                           itemTitle={itemTitle}
                           onClick={() => setSelectedOverviewPaymentId(pay.id)}
+                          onDownloadReceipt={async () => {
+                            try {
+                              await downloadQuickPaymentReceipt(pay, settings, plans, courses);
+                              notify("Comprovante PDF gerado!");
+                            } catch {
+                              notify("Não foi possível gerar o PDF do comprovante agora.");
+                            }
+                          }}
                         />
                       );
                     })}
@@ -1492,6 +1510,11 @@ export function AdminDashboardClient({
               callAdminApi={callAdminApi}
               notify={notify}
             />
+          )}
+
+          {/* ================= ABA AUDITORIA GERAL ================= */}
+          {tab === "audit" && (
+            <AdminAuditPanel initialLogs={auditLogs} notify={notify} />
           )}
 
           {/* ================= TAB 6: CONFIGURAÇÕES & /REDES ================= */}
@@ -1877,7 +1900,7 @@ export function AdminDashboardClient({
           type="button"
           onClick={() => setSidebarOpen(true)}
           className={`h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all duration-300 active:scale-90 ${
-            sidebarOpen || tab === "members_area" || tab === "settings"
+            sidebarOpen || tab === "members_area" || tab === "audit" || tab === "settings"
               ? "bg-zinc-800 text-[#0be80b]"
               : "text-zinc-400 hover:text-white"
           }`}

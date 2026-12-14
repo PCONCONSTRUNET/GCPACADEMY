@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { upsertLessonProgressD1 } from "@/lib/cloudflare/d1";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -54,6 +55,18 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
     }
+
+    await logAuditEvent({
+      category: "member",
+      action: "member.lesson_progress",
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: "member",
+      entityType: "lesson",
+      entityId: lessonId,
+      request,
+      details: { courseId, completed, storage: savedD1 ? "d1" : "supabase" },
+    });
 
     return NextResponse.json({ ok: true, completed });
   } catch {

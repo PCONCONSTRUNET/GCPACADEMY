@@ -768,6 +768,27 @@ function AdminPaymentDetailModalContent({
   );
 }
 
+export async function downloadQuickPaymentReceipt(
+  pay: Payment,
+  settings: SiteSettings,
+  plans: Plan[],
+  courses: CourseWithCurriculum[]
+): Promise<void> {
+  let details = buildFallbackReceipt(pay, settings, plans, courses);
+  try {
+    const res = await fetch(`/api/member/payments/${pay.id}/receipt`, {
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { receipt?: PaymentReceiptDetails };
+      if (data.receipt) details = data.receipt;
+    }
+  } catch {
+    // usa fallback local
+  }
+  await downloadPaymentReceiptPdf(details);
+}
+
 export function AdminPaymentDetailModal(props: AdminPaymentDetailModalProps) {
   if (!props.payment) return null;
   return (

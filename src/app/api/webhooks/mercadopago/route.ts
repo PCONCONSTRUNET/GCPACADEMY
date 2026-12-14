@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { isSupabaseAdminConfigured } from "@/lib/env";
 import { fulfillApprovedPayment } from "@/lib/fulfillment";
 import { getServerMercadoPagoRuntime } from "@/lib/gateway-config";
@@ -42,8 +43,27 @@ export async function POST(request: Request) {
     });
 
     if (!signatureOk) {
+      await logAuditEvent({
+        category: "security",
+        action: "webhook.mercadopago_invalid_signature",
+        actorRole: "webhook",
+        entityType: "payment",
+        entityId: dataId ? String(dataId) : null,
+        request,
+        details: { topic },
+      });
       return NextResponse.json({ error: "Assinatura inválida." }, { status: 401 });
     }
+
+    await logAuditEvent({
+      category: "payment",
+      action: "webhook.mercadopago_received",
+      actorRole: "webhook",
+      entityType: topic ? String(topic) : "webhook",
+      entityId: dataId ? String(dataId) : null,
+      request,
+      details: { topic, dataId },
+    });
 
     if (!runtime.accessToken || !admin || !dataId) {
       return NextResponse.json({ received: true });

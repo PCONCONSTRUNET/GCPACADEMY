@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { extractClientIp, verifyTurnstileToken } from "@/lib/cloudflare/turnstile";
 import { evaluateCouponForCheckout } from "@/lib/coupon-utils";
 import { isSupabaseAdminConfigured, isSupabaseConfigured } from "@/lib/env";
@@ -72,12 +73,31 @@ export async function POST(request: Request) {
         extractClientIp(request)
       );
       if (!turnstile.ok) {
+        await logAuditEvent({
+          category: "security",
+          action: "checkout.turnstile_failed",
+          actorEmail: body.customerEmail || null,
+          actorRole: "guest",
+          request,
+          details: { itemSlug: body.itemSlug, method: body.method, errorCodes: turnstile.errorCodes },
+        });
         return NextResponse.json(
           { error: "Confirme a verificação de segurança (Cloudflare Turnstile) para continuar." },
           { status: 400 }
         );
       }
     }
+
+    await logAuditEvent({
+      category: "payment",
+      action: `checkout.${body.mode === "charge" ? "charge_attempt" : "order_attempt"}`,
+      actorEmail: body.customerEmail || null,
+      actorRole: "guest",
+      entityType: body.itemType,
+      entityId: body.existingOrderId || body.itemSlug,
+      request,
+      details: { itemSlug: body.itemSlug, method: body.method, mode: body.mode || "default" },
+    });
 
     if (!body.customerName?.trim() || !body.customerEmail?.trim()) {
       return NextResponse.json(

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { invalidateCatalogCache, KV_KEYS, kvDelete, kvPut } from "@/lib/cloudflare/kv";
 import { slugifyLinkTitle } from "@/lib/card-utils";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -14,7 +15,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 async function requireAdmin() {
   if (!isSupabaseConfigured()) {
-    return { preview: true, admin: null };
+    return { preview: true, admin: null, user: null };
   }
 
   const supabase = await createClient("admin");
@@ -36,7 +37,7 @@ async function requireAdmin() {
     throw new Error("FORBIDDEN");
   }
 
-  return { preview: false, admin: createAdminClient() || supabase };
+  return { preview: false, admin: createAdminClient() || supabase, user };
 }
 
 const ACTION_CACHE_KEYS: Record<string, string[]> = {
@@ -59,10 +60,20 @@ const ACTION_CACHE_KEYS: Record<string, string[]> = {
 
 export async function POST(request: Request) {
   try {
-    const { preview, admin } = await requireAdmin();
+    const { preview, admin, user } = await requireAdmin();
     const body = (await request.json()) as { action: string; payload: Record<string, unknown> };
 
     if (preview || !admin) {
+      await logAuditEvent({
+        category: "admin",
+        action: `admin.${body.action}`,
+        actorId: user?.id || "preview-admin",
+        actorEmail: user?.email || "preview@admin",
+        actorRole: "admin",
+        entityId: body.payload?.id ? String(body.payload.id) : null,
+        request,
+        details: { ...(body.payload || {}), preview: true },
+      });
       return NextResponse.json({ ok: true, preview: true, action: body.action });
     }
 
@@ -71,6 +82,16 @@ export async function POST(request: Request) {
     if (cacheKeys && response.ok) {
       await invalidateCatalogCache(cacheKeys);
     }
+    await logAuditEvent({
+      category: "admin",
+      action: `admin.${body.action}`,
+      actorId: user?.id || null,
+      actorEmail: user?.email || null,
+      actorRole: "admin",
+      entityId: body.payload?.id ? String(body.payload.id) : null,
+      request,
+      details: { ...(body.payload || {}), ok: response.ok },
+    });
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "INTERNAL";

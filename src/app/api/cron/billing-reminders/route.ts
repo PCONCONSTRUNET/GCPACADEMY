@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import {
   hasPaymentReminderD1,
   insertPaymentReminderD1,
@@ -180,6 +181,19 @@ async function runReminders(request: Request) {
 
     processed++;
   }
+
+  await logAuditEvent({
+    category: "system",
+    action: "cron.billing_reminders",
+    actorRole: "system",
+    request,
+    details: {
+      processed,
+      expiredPaymentsCancelled,
+      pushSent: pushSentCount,
+      emailSent: emailSentCount,
+    },
+  });
 
   return NextResponse.json({
     ok: true,
