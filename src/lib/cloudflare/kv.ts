@@ -5,6 +5,7 @@ export const KV_KEYS = {
   ACTIVE_PLANS: "catalog:active_plans",
   ACTIVE_SOCIAL_LINKS: "catalog:active_social_links",
   PUBLISHED_COURSES: "catalog:published_courses",
+  PRESENTATION_VIDEO: "config:presentation_video_url",
 } as const;
 
 const DEFAULT_TTL_SECONDS = 300; // 5 minutos
@@ -35,12 +36,16 @@ export async function kvGet<T>(key: string): Promise<T | null> {
 export async function kvPut<T>(
   key: string,
   value: T,
-  ttlSeconds: number = DEFAULT_TTL_SECONDS
+  ttlSeconds?: number
 ): Promise<boolean> {
   if (!isCloudflareKvConfigured()) return false;
   const { apiToken } = getCloudflareConfig();
   try {
-    const url = `${kvValueUrl(key)}?expiration_ttl=${Math.max(60, Math.floor(ttlSeconds))}`;
+    const query =
+      typeof ttlSeconds === "number"
+        ? `?expiration_ttl=${Math.max(60, Math.floor(ttlSeconds))}`
+        : "";
+    const url = `${kvValueUrl(key)}${query}`;
     const res = await fetch(url, {
       method: "PUT",
       headers: {

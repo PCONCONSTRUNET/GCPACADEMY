@@ -3,7 +3,7 @@ import {
   listLessonProgressByUserD1,
   listPaymentRemindersD1,
 } from "@/lib/cloudflare/d1";
-import { cachedWithKV, KV_KEYS } from "@/lib/cloudflare/kv";
+import { cachedWithKV, KV_KEYS, kvGet } from "@/lib/cloudflare/kv";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   PREVIEW_BROADCASTS,
@@ -70,9 +70,19 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   return cachedWithKV(KV_KEYS.SITE_SETTINGS, async () => {
     const supabase = await createClient();
     if (!supabase) return PREVIEW_SETTINGS;
-    const { data, error } = await supabase.from("site_settings").select("*").eq("id", 1).single();
+    const [{ data, error }, kvVideo] = await Promise.all([
+      supabase.from("site_settings").select("*").eq("id", 1).single(),
+      kvGet<{ url: string | null }>(KV_KEYS.PRESENTATION_VIDEO),
+    ]);
     if (error) return PREVIEW_SETTINGS;
-    return normalizeSettings(data as SiteSettings | null);
+    const raw = data as SiteSettings | null;
+    const merged: SiteSettings | null = raw
+      ? {
+          ...raw,
+          presentation_video_url: raw.presentation_video_url ?? kvVideo?.url ?? null,
+        }
+      : null;
+    return normalizeSettings(merged);
   });
 }
 
@@ -418,10 +428,20 @@ export async function getAdminDashboardData() {
       })),
   }));
 
+  const kvVideo = await kvGet<{ url: string | null }>(KV_KEYS.PRESENTATION_VIDEO);
+  const rawAdminSettings = settings as SiteSettings | null;
+  const mergedAdminSettings: SiteSettings | null = rawAdminSettings
+    ? {
+        ...rawAdminSettings,
+        presentation_video_url:
+          rawAdminSettings.presentation_video_url ?? kvVideo?.url ?? null,
+      }
+    : null;
+
   return {
     isPreviewMode: false,
     currentAdmin: currentProfile as Profile,
-    settings: normalizeSettings(settings as SiteSettings | null),
+    settings: normalizeSettings(mergedAdminSettings),
     plans: ((plans || []) as Plan[]).map(normalizePlan),
     courses: fullCourses,
     members: (members || []) as Profile[],

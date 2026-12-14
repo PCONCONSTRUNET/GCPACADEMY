@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { invalidateCatalogCache, KV_KEYS } from "@/lib/cloudflare/kv";
+import { invalidateCatalogCache, KV_KEYS, kvDelete, kvPut } from "@/lib/cloudflare/kv";
 import { slugifyLinkTitle } from "@/lib/card-utils";
 import { isSupabaseConfigured } from "@/lib/env";
 import { fulfillApprovedPayment } from "@/lib/fulfillment";
@@ -498,17 +498,40 @@ async function executeAdminAction(
       }
 
       case "update_settings": {
+        const videoUrl =
+          typeof p.presentation_video_url === "string" && p.presentation_video_url.trim()
+            ? p.presentation_video_url.trim()
+            : null;
+
+        if (videoUrl) {
+          await kvPut(KV_KEYS.PRESENTATION_VIDEO, { url: videoUrl });
+        } else {
+          await kvDelete(KV_KEYS.PRESENTATION_VIDEO);
+        }
+
+        const basePayload = {
+          brand_name: String(p.brand_name || "GCP ACADEMY"),
+          tagline: String(p.tagline || ""),
+          support_email: String(p.support_email || "cursogcp@proton.me"),
+          support_whatsapp: String(p.support_whatsapp || ""),
+          instagram_handle: String(p.instagram_handle || ""),
+        };
+
         const { error } = await admin
           .from("site_settings")
-          .update({
-            brand_name: String(p.brand_name || "GCP ACADEMY"),
-            tagline: String(p.tagline || ""),
-            support_email: String(p.support_email || "cursogcp@proton.me"),
-            support_whatsapp: String(p.support_whatsapp || ""),
-            instagram_handle: String(p.instagram_handle || ""),
-          })
+          .update({ ...basePayload, presentation_video_url: videoUrl })
           .eq("id", 1);
-        if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+        if (error) {
+          // Caso a coluna presentation_video_url ainda não exista no Supabase, salva o restante normalmente (o vídeo já está no KV)
+          const { error: fallbackErr } = await admin
+            .from("site_settings")
+            .update(basePayload)
+            .eq("id", 1);
+          if (fallbackErr) {
+            return NextResponse.json({ error: fallbackErr.message }, { status: 400 });
+          }
+        }
         return NextResponse.json({ ok: true });
       }
 

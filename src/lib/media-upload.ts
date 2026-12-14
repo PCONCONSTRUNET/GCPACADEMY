@@ -1,6 +1,6 @@
 export async function uploadAdminMedia(
   file: File,
-  folder: "courses" | "materials" | "plans" | "social" | "general"
+  folder: "courses" | "materials" | "plans" | "social" | "videos" | "general"
 ): Promise<string | null> {
   try {
     const formData = new FormData();

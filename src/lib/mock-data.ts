@@ -25,6 +25,7 @@ export const PREVIEW_SETTINGS: SiteSettings = {
   support_whatsapp: "5548999578589",
   instagram_handle: "@gcpmecanica",
   workshop_address: "",
+  presentation_video_url: null,
   mp_enabled: true,
   mp_api_active: true,
   mp_sandbox_mode: false,

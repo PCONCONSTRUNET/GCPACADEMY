@@ -183,6 +183,7 @@ export interface SiteSettings {
   support_whatsapp: string;
   instagram_handle: string;
   workshop_address: string;
+  presentation_video_url?: string | null;
   mp_enabled?: boolean;
   mp_api_active?: boolean;
   mp_sandbox_mode?: boolean;

@@ -3,7 +3,7 @@ import { uploadToCloudflareR2 } from "@/lib/cloudflare/r2";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
-const ALLOWED_FOLDERS = new Set(["courses", "materials", "plans", "social", "general"]);
+const ALLOWED_FOLDERS = new Set(["courses", "materials", "plans", "social", "videos", "general"]);
 
 export async function POST(request: Request) {
   try {

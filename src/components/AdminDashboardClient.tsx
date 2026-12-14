@@ -24,13 +24,19 @@ import {
   RotateCcw,
   Settings,
   ShieldCheck,
+  Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   Users,
+  Video,
   X,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { PaymentMethodIcon } from "@/components/PaymentMethodIcon";
+import { PresentationVideoPlayer } from "@/components/PresentationVideoPlayer";
+import { isSupabaseConfigured } from "@/lib/env";
+import { uploadAdminMedia } from "@/lib/media-upload";
 import { createAdminBrowserClient } from "@/lib/supabase/client";
 import {
   clearServerSessionCookie,
@@ -231,6 +237,7 @@ export function AdminDashboardClient({
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>(initialSocialLinks);
   const [paymentLinks, setPaymentLinks] = useState<PaymentLink[]>(initialPaymentLinks);
   const [settings, setSettings] = useState<SiteSettings>(initialSettings);
+  const [uploadingPresentationVideo, setUploadingPresentationVideo] = useState(false);
 
   function notify(msg: string) {
     setToast(msg);
@@ -557,6 +564,28 @@ export function AdminDashboardClient({
     dashboardPeriod,
   ]);
 
+  async function handleUploadPresentationVideo(file: File) {
+    if (!isSupabaseConfigured()) {
+      const url = URL.createObjectURL(file);
+      setSettings((s) => ({ ...s, presentation_video_url: url }));
+      notify("Vídeo carregado no modo preview!");
+      return;
+    }
+
+    setUploadingPresentationVideo(true);
+    try {
+      const url = await uploadAdminMedia(file, "videos");
+      if (!url) {
+        notify("Erro ao enviar vídeo. Cole um link do YouTube/Vimeo ou MP4 direto.");
+        return;
+      }
+      setSettings((s) => ({ ...s, presentation_video_url: url }));
+      notify("Vídeo enviado! Clique em Salvar Configurações para publicar.");
+    } finally {
+      setUploadingPresentationVideo(false);
+    }
+  }
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     const res = await callAdminApi("update_settings", {
@@ -565,6 +594,7 @@ export function AdminDashboardClient({
       support_email: settings.support_email || "cursogcp@proton.me",
       support_whatsapp: settings.support_whatsapp,
       instagram_handle: settings.instagram_handle,
+      presentation_video_url: settings.presentation_video_url || null,
     });
     if (res) notify("Configurações salvas!");
   }
@@ -1573,6 +1603,81 @@ export function AdminDashboardClient({
                     }
                     className="w-full h-11 px-3.5 rounded-xl border border-zinc-300 text-sm"
                   />
+                </div>
+
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Video className="w-4 h-4 text-emerald-700" />
+                      <span className="text-xs font-bold uppercase text-zinc-800">
+                        Vídeo de Apresentação (Landing Page · 16:9)
+                      </span>
+                    </div>
+                    {settings.presentation_video_url && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettings((s) => ({ ...s, presentation_video_url: null }))
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:text-red-700"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remover
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-zinc-500">
+                    Envie um vídeo gravado na horizontal (câmera deitada 16:9) ou cole um link do YouTube, Vimeo ou MP4.
+                  </p>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      placeholder="https://... (YouTube, Vimeo ou link direto .mp4)"
+                      value={settings.presentation_video_url || ""}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          presentation_video_url: e.target.value,
+                        }))
+                      }
+                      className="flex-1 h-11 px-3.5 rounded-xl border border-zinc-300 bg-white text-sm"
+                    />
+                    <label className="h-11 px-4 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-100 text-xs font-bold text-zinc-800 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 transition">
+                      {uploadingPresentationVideo ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+                          Enviando...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-4 h-4 text-emerald-700" />
+                          Enviar Vídeo
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime,video/*"
+                        className="hidden"
+                        disabled={uploadingPresentationVideo}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleUploadPresentationVideo(f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {settings.presentation_video_url && (
+                    <div className="pt-1">
+                      <PresentationVideoPlayer
+                        url={settings.presentation_video_url}
+                        title="Prévia do Vídeo de Apresentação"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <button

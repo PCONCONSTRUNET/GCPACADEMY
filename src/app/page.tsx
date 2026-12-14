@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { DifferentialsSection } from "@/components/DifferentialsSection";
 import { PlansSection } from "@/components/PlansSection";
+import { PresentationVideoPlayer } from "@/components/PresentationVideoPlayer";
 import { PublicHeader } from "@/components/PublicHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import {
@@ -117,6 +118,32 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Vídeo de Apresentação (16:9 Câmera Deitada) */}
+      {settings.presentation_video_url && (
+        <section className="py-10 sm:py-14 bg-zinc-50/70 border-b border-zinc-200/80">
+          <div className="max-w-4xl mx-auto px-4 space-y-6">
+            <ScrollReveal>
+              <div className="text-center max-w-xl mx-auto space-y-2">
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                  Apresentação
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-zinc-950">
+                  Conheça a {settings.brand_name} por dentro
+                </h2>
+                <ScrollFillLine widthClass="w-20" className="mx-auto pt-0.5" />
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal delayMs={120}>
+              <PresentationVideoPlayer
+                url={settings.presentation_video_url}
+                title={`Apresentação ${settings.brand_name}`}
+              />
+            </ScrollReveal>
+          </div>
+        </section>
+      )}
 
       {/* Planos em destaque (Toggle no mobile, Lado a lado no desktop) */}
       <section

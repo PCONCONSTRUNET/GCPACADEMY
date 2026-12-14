@@ -182,6 +182,7 @@ create table if not exists public.site_settings (
   support_whatsapp text not null default '5548999578589',
   instagram_handle text not null default '@gcpmecanica',
   workshop_address text not null default '',
+  presentation_video_url text,
   mp_enabled boolean not null default true,
   mp_api_active boolean not null default true,
   mp_sandbox_mode boolean not null default false,
