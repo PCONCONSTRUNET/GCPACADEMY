@@ -15,10 +15,16 @@ export function GET() {
       lang: "pt-BR",
       icons: [
         {
-          src: "/images/gcp-academy-logo.png",
-          sizes: "512x512",
+          src: "/images/pwa-icon-192.png",
+          sizes: "192x192",
           type: "image/png",
           purpose: "any",
+        },
+        {
+          src: "/images/pwa-icon-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any maskable",
         },
       ],
     },
