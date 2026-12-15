@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ArrowRight,
   BarChart3,
+  Bell,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/supabase/session-persistence";
 import { AdminAuditPanel } from "@/components/admin/AdminAuditPanel";
 import { AdminFinancePanel } from "@/components/admin/AdminFinancePanel";
+import { AdminPushPanel } from "@/components/admin/AdminPushPanel";
 import { AdminGatewayPanel } from "@/components/admin/AdminGatewayPanel";
 import { AdminMembersAreaPanel } from "@/components/admin/AdminMembersAreaPanel";
 import { AdminMembersPanel } from "@/components/admin/AdminMembersPanel";
@@ -127,6 +129,7 @@ type AdminTab =
   | "finance"
   | "gateway"
   | "refunds"
+  | "push"
   | "audit"
   | "settings";
 
@@ -632,6 +635,7 @@ export function AdminDashboardClient({
     { id: "finance", label: "Financeiro", shortLabel: "Financeiro", icon: CreditCard },
     { id: "gateway", label: "Mercado Pago", shortLabel: "Mercado Pago", icon: Plug },
     { id: "refunds", label: "Reembolsos", shortLabel: "Reembolso", icon: RotateCcw, badge: pendingRefundsCount },
+    { id: "push", label: "Notificações Push", shortLabel: "Push", icon: Bell },
     { id: "audit", label: "Auditoria Geral", shortLabel: "Auditoria", icon: ShieldAlert },
     { id: "settings", label: "Configurações", shortLabel: "Config", icon: Settings },
   ];
@@ -1512,6 +1516,9 @@ export function AdminDashboardClient({
             />
           )}
 
+          {/* ================= ABA NOTIFICAÇÕES PUSH ================= */}
+          {tab === "push" && <AdminPushPanel notify={notify} />}
+
           {/* ================= ABA AUDITORIA GERAL ================= */}
           {tab === "audit" && (
             <AdminAuditPanel initialLogs={auditLogs} notify={notify} />
@@ -1900,7 +1907,7 @@ export function AdminDashboardClient({
           type="button"
           onClick={() => setSidebarOpen(true)}
           className={`h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-all duration-300 active:scale-90 ${
-            sidebarOpen || tab === "members_area" || tab === "audit" || tab === "settings"
+            sidebarOpen || tab === "members_area" || tab === "push" || tab === "audit" || tab === "settings"
               ? "bg-zinc-800 text-[#0be80b]"
               : "text-zinc-400 hover:text-white"
           }`}

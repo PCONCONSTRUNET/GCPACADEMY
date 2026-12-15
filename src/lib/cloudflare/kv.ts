@@ -6,6 +6,7 @@ export const KV_KEYS = {
   ACTIVE_SOCIAL_LINKS: "catalog:active_social_links",
   PUBLISHED_COURSES: "catalog:published_courses",
   PRESENTATION_VIDEO: "config:presentation_video_url",
+  PUSH_TEMPLATES: "config:push_templates",
 } as const;
 
 const DEFAULT_TTL_SECONDS = 300; // 5 minutos

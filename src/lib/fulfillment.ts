@@ -1,4 +1,5 @@
-import { onlyDigits } from "@/lib/format";
+import { formatBRL, onlyDigits } from "@/lib/format";
+import { dispatchPushByEvent } from "@/lib/notifications";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export async function fulfillApprovedPayment(paymentId: string) {
@@ -157,6 +158,23 @@ export async function fulfillApprovedPayment(paymentId: string) {
       { onConflict: "user_id,course_id" }
     );
   }
+
+  const vars = {
+    customer_name: payment.customer_name || "Cliente",
+    amount: formatBRL(Number(payment.amount_cents || 0)),
+    item_title: payment.item_type === "plan" ? "Plano GCP ACADEMY" : "Curso GCP ACADEMY",
+  };
+
+  void Promise.allSettled([
+    dispatchPushByEvent({ eventKey: "admin_new_sale", variables: vars }),
+    userId
+      ? dispatchPushByEvent({
+          eventKey: "member_purchase_approved",
+          variables: vars,
+          targetUserId: userId,
+        })
+      : Promise.resolve(),
+  ]);
 
   return { ok: true, userId };
 }

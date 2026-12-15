@@ -58,6 +58,7 @@ export default async function AdminPage({
     params.tab === "clients" ||
     params.tab === "refunds" ||
     params.tab === "members_area" ||
+    params.tab === "push" ||
     params.tab === "audit" ||
     params.tab === "settings"
       ? params.tab

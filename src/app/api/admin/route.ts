@@ -11,6 +11,7 @@ import {
   sanitizeGatewayMethods,
 } from "@/lib/gateway-config";
 import { fetchMercadoPagoUserProfile } from "@/lib/mercadopago";
+import { dispatchPushByEvent } from "@/lib/notifications";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 async function requireAdmin() {
@@ -95,6 +96,18 @@ export async function POST(request: Request) {
     const cacheKeys = ACTION_CACHE_KEYS[body.action];
     if (cacheKeys && response.ok) {
       await invalidateCatalogCache(cacheKeys);
+    }
+    if (response.ok && body.action === "upsert_lesson" && !body.payload?.id) {
+      void dispatchPushByEvent({
+        eventKey: "member_new_content",
+        variables: { content_title: String(body.payload?.title || "Nova aula") },
+      });
+    }
+    if (response.ok && body.action === "upsert_broadcast" && !body.payload?.id) {
+      void dispatchPushByEvent({
+        eventKey: "member_broadcast",
+        variables: { content_title: String(body.payload?.title || "Novo aviso") },
+      });
     }
     await logAuditEvent({
       category: "admin",

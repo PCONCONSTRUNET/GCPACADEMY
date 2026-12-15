@@ -1,6 +1,13 @@
 import nodemailer from "nodemailer";
 import { sendNotification, setVapidDetails } from "web-push";
-import { getAppUrl } from "@/lib/env";
+import { listAllPushSubscriptionsD1 } from "@/lib/cloudflare/d1";
+import {
+  getPushTemplates,
+  renderPushVariables,
+  type PushAudience,
+} from "@/lib/cloudflare/push-templates";
+import { getAppUrl, isSupabaseAdminConfigured } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/server";
 import type { ReminderStage } from "@/types/database";
 
 let vapidConfigured = false;
@@ -156,4 +163,151 @@ export function buildBillingReminderMessage(params: {
   `;
 
   return { title, body, html, renewUrl };
+}
+
+function isOneSignalConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID?.trim() &&
+      process.env.ONESIGNAL_REST_API_KEY?.trim()
+  );
+}
+
+async function sendOneSignalNotification(params: {
+  audience: PushAudience;
+  title: string;
+  body: string;
+  url?: string;
+  targetUserId?: string | null;
+}): Promise<{ ok: boolean; recipients: number }> {
+  const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID?.trim() || "";
+  const apiKey = process.env.ONESIGNAL_REST_API_KEY?.trim() || "";
+  if (!appId || !apiKey) return { ok: false, recipients: 0 };
+
+  const baseUrl = getAppUrl().replace(/\/+$/, "");
+  const targetUrl = params.url
+    ? params.url.startsWith("http")
+      ? params.url
+      : `${baseUrl}${params.url.startsWith("/") ? "" : "/"}${params.url}`
+    : `${baseUrl}/membros`;
+
+  const payload: Record<string, unknown> = {
+    app_id: appId,
+    headings: { pt: params.title, en: params.title },
+    contents: { pt: params.body, en: params.body },
+    url: targetUrl,
+  };
+
+  if (params.targetUserId) {
+    payload.include_aliases = { external_id: [params.targetUserId] };
+    payload.target_channel = "push";
+  } else if (params.audience === "admin") {
+    payload.filters = [{ field: "tag", key: "role", relation: "=", value: "admin" }];
+  } else if (params.audience === "member") {
+    payload.filters = [{ field: "tag", key: "role", relation: "!=", value: "admin" }];
+  } else {
+    payload.included_segments = ["All"];
+  }
+
+  try {
+    const res = await fetch("https://api.onesignal.com/notifications", {
+      method: "POST",
+      headers: {
+        Authorization: `Key ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return { ok: false, recipients: 0 };
+    const data = (await res.json()) as { recipients?: number };
+    return { ok: true, recipients: Number(data.recipients || 0) };
+  } catch {
+    return { ok: false, recipients: 0 };
+  }
+}
+
+export async function sendPushToAudience(params: {
+  audience: PushAudience;
+  title: string;
+  body: string;
+  url?: string;
+  targetUserId?: string | null;
+}): Promise<{ sent: number; total: number }> {
+  if (isOneSignalConfigured()) {
+    const osRes = await sendOneSignalNotification(params);
+    if (osRes.ok) {
+      return { sent: osRes.recipients, total: osRes.recipients };
+    }
+  }
+
+  if (!ensureVapid()) return { sent: 0, total: 0 };
+
+  let subs = await listAllPushSubscriptionsD1();
+  const adminDb = isSupabaseAdminConfigured() ? createAdminClient() : null;
+
+  if (subs === null && adminDb) {
+    const { data } = await adminDb
+      .from("push_subscriptions")
+      .select("user_id, endpoint, p256dh, auth");
+    subs = (data || []) as Array<{
+      user_id: string;
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+    }>;
+  }
+
+  if (!subs || subs.length === 0) return { sent: 0, total: 0 };
+
+  let filtered = subs;
+  if (params.targetUserId) {
+    filtered = subs.filter((s) => s.user_id === params.targetUserId);
+  } else if (params.audience !== "all" && adminDb) {
+    const { data: profiles } = await adminDb
+      .from("profiles")
+      .select("id, role");
+    const adminIds = new Set(
+      (profiles || []).filter((p) => p.role === "admin").map((p) => p.id)
+    );
+    filtered =
+      params.audience === "admin"
+        ? subs.filter((s) => adminIds.has(s.user_id))
+        : subs.filter((s) => !adminIds.has(s.user_id));
+  }
+
+  let sent = 0;
+  for (const sub of filtered) {
+    const ok = await sendWebPushNotification({
+      endpoint: sub.endpoint,
+      p256dh: sub.p256dh,
+      auth: sub.auth,
+      title: params.title,
+      body: params.body,
+      url: params.url,
+    });
+    if (ok) sent++;
+  }
+
+  return { sent, total: filtered.length };
+}
+
+export async function dispatchPushByEvent(params: {
+  eventKey: string;
+  variables?: Record<string, string | undefined>;
+  targetUserId?: string | null;
+}): Promise<{ sent: number; total: number }> {
+  const templates = await getPushTemplates();
+  const tpl = templates.find((t) => t.eventKey === params.eventKey);
+  if (!tpl || !tpl.enabled) {
+    return { sent: 0, total: 0 };
+  }
+
+  const title = renderPushVariables(tpl.title, params.variables || {});
+  const body = renderPushVariables(tpl.body, params.variables || {});
+  return sendPushToAudience({
+    audience: tpl.audience,
+    title,
+    body,
+    url: tpl.url,
+    targetUserId: params.targetUserId,
+  });
 }

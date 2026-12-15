@@ -147,6 +147,14 @@ export async function listPushSubscriptionsByUserD1(
   );
 }
 
+export async function listAllPushSubscriptionsD1(): Promise<
+  Array<{ user_id: string; endpoint: string; p256dh: string; auth: string }> | null
+> {
+  return d1Query<{ user_id: string; endpoint: string; p256dh: string; auth: string }>(
+    `SELECT user_id, endpoint, p256dh, auth FROM push_subscriptions`
+  );
+}
+
 export async function hasPaymentReminderD1(
   subscriptionId: string,
   stage: string,

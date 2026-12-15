@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Roboto_Slab } from "next/font/google";
 import { AuthSessionKeeper } from "@/components/AuthSessionKeeper";
+import { OneSignalInit } from "@/components/OneSignalInit";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -46,6 +47,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={`${plusJakarta.variable} ${robotoSlab.variable}`}>
       <body className="min-h-screen bg-white text-zinc-900 antialiased">
+        <OneSignalInit />
         <AuthSessionKeeper />
         {children}
       </body>
