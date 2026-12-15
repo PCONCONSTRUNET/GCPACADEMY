@@ -12,3 +12,9 @@ export const PERSISTENT_COOKIE_BASE_OPTIONS = {
 
 export const MEMBER_SESSION_STORAGE_KEY = "gcp_member_session_backup_v1";
 export const ADMIN_SESSION_STORAGE_KEY = "gcp_admin_session_backup_v1";
+
+export const PRIMARY_ADMIN_EMAIL = "gcpacademy@gmail.com";
+
+export function isAllowedAdminEmail(email?: string | null): boolean {
+  return (email || "").trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+}

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   ADMIN_AUTH_COOKIE,
+  isAllowedAdminEmail,
   PERSISTENT_COOKIE_BASE_OPTIONS,
   PERSISTENT_COOKIE_MAX_AGE,
 } from "@/lib/supabase/constants";
@@ -108,7 +109,7 @@ export async function updateSession(request: NextRequest) {
 
   // 1. Login exclusivo do Admin (/nadmin/login): só enxerga a sessão gcp-admin-auth
   if (pathname === "/nadmin/login") {
-    if (user) {
+    if (user && isAllowedAdminEmail(user.email)) {
       const { data: profile } = await supabase
         .from("profiles")
         .select("role, status")
@@ -126,7 +127,7 @@ export async function updateSession(request: NextRequest) {
 
   // 2. Rotas protegidas do Painel Admin (/nadmin*): isoladas no cookie gcp-admin-auth
   if (isAdminRoute) {
-    if (!user) {
+    if (!user || !isAllowedAdminEmail(user.email)) {
       const adminLoginUrl = new URL("/nadmin/login", request.url);
       adminLoginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(adminLoginUrl);

@@ -3,6 +3,7 @@ import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { invalidateCatalogCache, KV_KEYS, kvDelete, kvPut } from "@/lib/cloudflare/kv";
 import { slugifyLinkTitle } from "@/lib/card-utils";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import { fulfillApprovedPayment } from "@/lib/fulfillment";
 import {
   buildGatewaySecretStatus,
@@ -27,7 +28,7 @@ async function requireAdmin() {
     data: { user },
   } = (await supabase?.auth.getUser()) || { data: { user: null } };
 
-  if (!supabase || !user) {
+  if (!supabase || !user || !isAllowedAdminEmail(user.email)) {
     throw new Error("UNAUTHORIZED");
   }
 

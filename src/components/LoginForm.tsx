@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { isTurnstileEnabledClient, TurnstileWidget } from "@/components/TurnstileWidget";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import {
   createAdminBrowserClient,
   createClient,
@@ -134,8 +135,14 @@ export function LoginForm({ defaultNext, mode = "auto" }: LoginFormProps) {
       }
     }
 
-    // 1. Login direto no Painel Admin (sessão isolada em gcp-admin-auth)
+    // 1. Login exclusivo do Painel Admin (somente gcpacademy@gmail.com)
     if (isAdminUi) {
+      if (!isAllowedAdminEmail(trimmedEmail)) {
+        setMessage("Acesso restrito ao administrador autorizado.");
+        setLoading(false);
+        return;
+      }
+
       const adminSb = createAdminBrowserClient();
       if (!adminSb) {
         window.location.assign("/nadmin");

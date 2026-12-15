@@ -6,6 +6,7 @@ import {
 } from "@/lib/cloudflare/d1";
 import { cachedWithKV, KV_KEYS, kvGet } from "@/lib/cloudflare/kv";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import {
   PREVIEW_BROADCASTS,
   PREVIEW_COUPONS,
@@ -347,7 +348,7 @@ export async function getAdminDashboardData() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user || !isAllowedAdminEmail(user.email)) return null;
 
   const { data: currentProfile } = await supabase
     .from("profiles")

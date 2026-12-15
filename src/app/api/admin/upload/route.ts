@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { uploadToCloudflareR2 } from "@/lib/cloudflare/r2";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 const ALLOWED_FOLDERS = new Set(["courses", "materials", "plans", "social", "videos", "general"]);
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
       data: { user },
     } = (await supabase?.auth.getUser()) || { data: { user: null } };
 
-    if (!supabase || !user) {
+    if (!supabase || !user || !isAllowedAdminEmail(user.email)) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 

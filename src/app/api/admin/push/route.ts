@@ -9,6 +9,7 @@ import {
 } from "@/lib/cloudflare/push-templates";
 import { isSupabaseConfigured } from "@/lib/env";
 import { sendPushToAudience } from "@/lib/notifications";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 async function requireAdmin() {
@@ -24,7 +25,7 @@ async function requireAdmin() {
     data: { user },
   } = (await supabase?.auth.getUser()) || { data: { user: null } };
 
-  if (!supabase || !user) {
+  if (!supabase || !user || !isAllowedAdminEmail(user.email)) {
     throw new Error("UNAUTHORIZED");
   }
 

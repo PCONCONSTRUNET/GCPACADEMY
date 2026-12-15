@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listAuditLogsD1 } from "@/lib/cloudflare/audit";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isAllowedAdminEmail } from "@/lib/supabase/constants";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
       data: { user },
     } = (await supabase?.auth.getUser()) || { data: { user: null } };
 
-    if (!supabase || !user) {
+    if (!supabase || !user || !isAllowedAdminEmail(user.email)) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
 
