@@ -64,6 +64,20 @@ export async function POST(request: Request) {
     const body = (await request.json()) as { action: string; payload: Record<string, unknown> };
 
     if (preview || !admin) {
+      if (body.action === "update_settings") {
+        const videoUrl =
+          typeof body.payload?.presentation_video_url === "string" &&
+          body.payload.presentation_video_url.trim()
+            ? body.payload.presentation_video_url.trim()
+            : null;
+        if (videoUrl) {
+          await kvPut(KV_KEYS.PRESENTATION_VIDEO, { url: videoUrl });
+        } else {
+          await kvDelete(KV_KEYS.PRESENTATION_VIDEO);
+        }
+        await invalidateCatalogCache([KV_KEYS.SITE_SETTINGS]);
+      }
+
       await logAuditEvent({
         category: "admin",
         action: `admin.${body.action}`,

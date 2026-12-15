@@ -67,7 +67,14 @@ function normalizeSettings(raw: SiteSettings | null | undefined): SiteSettings {
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {
-  if (!isSupabaseConfigured()) return PREVIEW_SETTINGS;
+  if (!isSupabaseConfigured()) {
+    const kvVideo = await kvGet<{ url: string | null }>(KV_KEYS.PRESENTATION_VIDEO);
+    return normalizeSettings({
+      ...PREVIEW_SETTINGS,
+      presentation_video_url:
+        PREVIEW_SETTINGS.presentation_video_url ?? kvVideo?.url ?? null,
+    });
+  }
   return cachedWithKV(KV_KEYS.SITE_SETTINGS, async () => {
     const supabase = await createClient();
     if (!supabase) return PREVIEW_SETTINGS;
