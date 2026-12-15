@@ -27,6 +27,15 @@
   }
 }
 
+/* Evita zoom automático no iOS/mobile ao focar inputs, textareas e selects (< 16px) */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* Safe area padding for iOS/Android mobile bottom navigation */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
