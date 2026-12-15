@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 export function GET() {
   return NextResponse.json(
     {
+      id: "/nadmin",
       name: "GCP ACADEMY · Painel Admin",
       short_name: "GCP Admin",
       description: "Central administrativa da GCP ACADEMY.",

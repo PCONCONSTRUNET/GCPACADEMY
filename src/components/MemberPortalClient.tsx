@@ -39,6 +39,7 @@ import {
 import { BrandLogo } from "@/components/BrandLogo";
 import { CoursePlayerClient } from "@/components/CoursePlayerClient";
 import { PaymentMethodIcon } from "@/components/PaymentMethodIcon";
+import { PushOptInPopup } from "@/components/PushOptInPopup";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import {
   formatBRL,
@@ -1207,6 +1208,11 @@ export function MemberPortalClient({
 
   return (
     <div className="min-h-screen bg-zinc-100 text-zinc-900 pb-28 lg:pb-12">
+      <PushOptInPopup
+        userId={profile.id}
+        role="member"
+        userName={profile.full_name}
+      />
       {/* Top Header Limpo Mobile-First */}
       <header className="bg-white/95 backdrop-blur border-b border-zinc-300/80 shadow-xs sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-3">

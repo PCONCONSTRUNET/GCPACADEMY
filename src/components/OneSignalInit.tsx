@@ -3,14 +3,25 @@
 import { useEffect } from "react";
 import Script from "next/script";
 
+export interface OneSignalInstance {
+  init: (config: Record<string, unknown>) => Promise<void>;
+  login?: (externalId: string) => Promise<void>;
+  Notifications?: {
+    requestPermission?: () => Promise<void>;
+    permission?: boolean;
+  };
+  User?: {
+    addTag?: (key: string, value: string) => void;
+    PushSubscription?: {
+      id?: string | null;
+      optIn?: () => Promise<void>;
+    };
+  };
+}
+
 declare global {
   interface Window {
-    OneSignalDeferred?: Array<(OneSignal: {
-      init: (config: Record<string, unknown>) => Promise<void>;
-      User?: {
-        addTag?: (key: string, value: string) => void;
-      };
-    }) => void>;
+    OneSignalDeferred?: Array<(OneSignal: OneSignalInstance) => void | Promise<void>>;
   }
 }
 
@@ -27,14 +38,10 @@ export function OneSignalInit() {
           appId: APP_ID,
           ...(SAFARI_WEB_ID ? { safari_web_id: SAFARI_WEB_ID } : {}),
           notifyButton: {
-            enable: true,
+            enable: false,
           },
+          autoPrompt: false,
         });
-
-        const isAdminPath =
-          typeof window !== "undefined" &&
-          window.location.pathname.startsWith("/nadmin");
-        OneSignal.User?.addTag?.("role", isAdminPath ? "admin" : "member");
       } catch {
         // Evita erro caso o domínio ainda esteja em configuração
       }

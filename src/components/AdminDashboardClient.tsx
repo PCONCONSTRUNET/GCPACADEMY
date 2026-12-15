@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { PaymentMethodIcon } from "@/components/PaymentMethodIcon";
+import { PushOptInPopup } from "@/components/PushOptInPopup";
 import { PresentationVideoPlayer } from "@/components/PresentationVideoPlayer";
 import { isSupabaseConfigured } from "@/lib/env";
 import { uploadAdminMedia } from "@/lib/media-upload";
@@ -1920,6 +1921,12 @@ export function AdminDashboardClient({
           <span>Menu</span>
         </button>
       </nav>
+
+      <PushOptInPopup
+        userId={currentAdmin.id}
+        role="admin"
+        userName={currentAdmin.full_name}
+      />
     </div>
   );
 }

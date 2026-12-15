@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Roboto_Slab } from "next/font/google";
 import { AuthSessionKeeper } from "@/components/AuthSessionKeeper";
 import { OneSignalInit } from "@/components/OneSignalInit";
+import { PwaManifestSync } from "@/components/PwaManifestSync";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -20,7 +21,6 @@ export const metadata: Metadata = {
   title: "GCP ACADEMY | Formação Técnica & Carreira de Mecânico",
   description:
     "Plataforma de cursos e treinamento prático para mecânicos automotivos. Especialista TSI, VAG, Diesel, Híbridos e Elétricos com mais de 10 anos de oficina.",
-  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -47,6 +47,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={`${plusJakarta.variable} ${robotoSlab.variable}`}>
       <body className="min-h-screen bg-white text-zinc-900 antialiased">
+        <PwaManifestSync />
         <OneSignalInit />
         <AuthSessionKeeper />
         {children}
