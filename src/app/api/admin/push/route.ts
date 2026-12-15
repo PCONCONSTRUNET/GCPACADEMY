@@ -13,6 +13,9 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 
 async function requireAdmin() {
   if (!isSupabaseConfigured()) {
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+      throw new Error("UNAUTHORIZED");
+    }
     return { preview: true, admin: null, user: null };
   }
 

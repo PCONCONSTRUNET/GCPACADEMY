@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: Request) {
   try {
     if (!isSupabaseConfigured()) {
+      if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+        return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+      }
       const logs = await listAuditLogsD1(250);
       return NextResponse.json({ ok: true, logs });
     }

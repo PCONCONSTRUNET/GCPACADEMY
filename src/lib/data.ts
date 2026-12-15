@@ -311,6 +311,9 @@ export async function getAdminDashboardData() {
   ]);
 
   if (!isSupabaseConfigured()) {
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+      return null;
+    }
     return {
       isPreviewMode: true,
       currentAdmin: PREVIEW_MEMBERS[2],

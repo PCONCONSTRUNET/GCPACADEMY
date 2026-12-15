@@ -46,13 +46,34 @@ function getSafeAdminNext(nextParam: string | null): string {
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  if (!isSupabaseConfigured()) {
-    return response;
-  }
-
   const pathname = request.nextUrl.pathname;
   const nextParam = request.nextUrl.searchParams.get("next");
   const isAdminRoute = pathname.startsWith("/nadmin");
+
+  if (!isSupabaseConfigured()) {
+    const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+    if (isProd) {
+      if (
+        isAdminRoute &&
+        pathname !== "/nadmin/login" &&
+        pathname !== "/nadmin/manifest.webmanifest"
+      ) {
+        const adminLoginUrl = new URL("/nadmin/login", request.url);
+        adminLoginUrl.searchParams.set("next", pathname);
+        return NextResponse.redirect(adminLoginUrl);
+      }
+      if (
+        pathname.startsWith("/membros") &&
+        pathname !== "/membros/login" &&
+        pathname !== "/membros/manifest.webmanifest"
+      ) {
+        const memberLoginUrl = new URL("/membros/login", request.url);
+        memberLoginUrl.searchParams.set("next", pathname);
+        return NextResponse.redirect(memberLoginUrl);
+      }
+    }
+    return response;
+  }
 
   // Sessão completamente isolada entre Admin (/nadmin*) e Área do Aluno (/membros*)
   const supabase = createServerClient(
