@@ -178,6 +178,7 @@ async function sendOneSignalNotification(params: {
   body: string;
   url?: string;
   targetUserId?: string | null;
+  subscriptionId?: string | null;
 }): Promise<{ ok: boolean; recipients: number }> {
   const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID?.trim() || "";
   const apiKey = process.env.ONESIGNAL_REST_API_KEY?.trim() || "";
@@ -197,7 +198,9 @@ async function sendOneSignalNotification(params: {
     url: targetUrl,
   };
 
-  if (params.targetUserId) {
+  if (params.subscriptionId) {
+    payload.include_subscription_ids = [params.subscriptionId];
+  } else if (params.targetUserId) {
     payload.include_aliases = { external_id: [params.targetUserId] };
     payload.target_channel = "push";
   } else if (params.audience === "admin") {
@@ -231,6 +234,7 @@ export async function sendPushToAudience(params: {
   body: string;
   url?: string;
   targetUserId?: string | null;
+  subscriptionId?: string | null;
 }): Promise<{ sent: number; total: number }> {
   if (isOneSignalConfigured()) {
     const osRes = await sendOneSignalNotification(params);

@@ -14,7 +14,9 @@ export interface OneSignalInstance {
     addTag?: (key: string, value: string) => void;
     PushSubscription?: {
       id?: string | null;
+      optedIn?: boolean;
       optIn?: () => Promise<void>;
+      optOut?: () => Promise<void>;
     };
   };
 }

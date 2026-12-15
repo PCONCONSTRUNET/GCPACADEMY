@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Bell,
+  BellOff,
   CheckCircle2,
   Loader2,
   Plus,
@@ -37,6 +38,8 @@ export function AdminPushPanel({ notify }: AdminPushPanelProps) {
   const [subscribersCount, setSubscribersCount] = useState<number>(0);
   const [oneSignalConfigured, setOneSignalConfigured] = useState<boolean>(false);
   const [vapidConfigured, setVapidConfigured] = useState<boolean>(false);
+  const [deviceSubscribed, setDeviceSubscribed] = useState<boolean>(false);
+  const [togglingDevice, setTogglingDevice] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -79,10 +82,100 @@ export function AdminPushPanel({ notify }: AdminPushPanelProps) {
         if (active) setLoading(false);
       }
     })();
+    const syncDeviceStatus = () => {
+      if (typeof window === "undefined" || !("Notification" in window)) return;
+      const permGranted = Notification.permission === "granted";
+      if (!permGranted) {
+        setDeviceSubscribed(false);
+        return;
+      }
+      if (process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID) {
+        window.OneSignalDeferred = window.OneSignalDeferred || [];
+        window.OneSignalDeferred.push((OneSignal) => {
+          const opted = OneSignal.User?.PushSubscription?.optedIn;
+          setDeviceSubscribed(opted !== false);
+        });
+      } else {
+        setDeviceSubscribed(true);
+      }
+    };
+
+    syncDeviceStatus();
+    window.addEventListener("gcp-push-status-changed", syncDeviceStatus);
+
     return () => {
       active = false;
+      window.removeEventListener("gcp-push-status-changed", syncDeviceStatus);
     };
   }, []);
+
+  async function handleToggleDevicePush() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      notify("Este navegador não suporta notificações push.");
+      return;
+    }
+
+    setTogglingDevice(true);
+    try {
+      if (deviceSubscribed) {
+        if (process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID) {
+          await new Promise<void>((resolve) => {
+            window.OneSignalDeferred = window.OneSignalDeferred || [];
+            window.OneSignalDeferred.push(async (OneSignal) => {
+              try {
+                await OneSignal.User?.PushSubscription?.optOut?.();
+              } catch {
+                // ignore
+              } finally {
+                resolve();
+              }
+            });
+            window.setTimeout(resolve, 3000);
+          });
+        }
+        setDeviceSubscribed(false);
+        notify("Notificações desativadas neste aparelho.");
+      } else {
+        let oneSignalSubId: string | null = null;
+        if (process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID) {
+          await new Promise<void>((resolve) => {
+            window.OneSignalDeferred = window.OneSignalDeferred || [];
+            window.OneSignalDeferred.push(async (OneSignal) => {
+              try {
+                OneSignal.User?.addTag?.("role", "admin");
+                await OneSignal.Notifications?.requestPermission?.();
+                await OneSignal.User?.PushSubscription?.optIn?.();
+                oneSignalSubId = OneSignal.User?.PushSubscription?.id || null;
+              } catch {
+                // ignore
+              } finally {
+                resolve();
+              }
+            });
+            window.setTimeout(resolve, 4000);
+          });
+        } else {
+          await Notification.requestPermission();
+        }
+
+        if (Notification.permission !== "granted") {
+          setDeviceSubscribed(false);
+          notify("Permissão negada no navegador. Libere nas configurações do site.");
+          return;
+        }
+
+        setDeviceSubscribed(true);
+        void fetch("/api/push/welcome", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "admin", subscriptionId: oneSignalSubId }),
+        }).catch(() => null);
+        notify("Notificações ativadas neste aparelho! Enviamos um push de teste.");
+      }
+    } finally {
+      setTogglingDevice(false);
+    }
+  }
 
   const filteredTemplates = useMemo(() => {
     if (filterAudience === "all_filter") return templates;
@@ -255,6 +348,25 @@ export function AdminPushPanel({ notify }: AdminPushPanelProps) {
             <Users className="w-3.5 h-3.5 text-emerald-700" />
             {subscribersCount} aparelho(s) inscrito(s)
           </span>
+          <button
+            type="button"
+            onClick={handleToggleDevicePush}
+            disabled={togglingDevice}
+            className={`px-3 py-1.5 rounded-xl border inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${
+              deviceSubscribed
+                ? "bg-emerald-600 border-emerald-600 text-white hover:bg-red-600 hover:border-red-600"
+                : "bg-zinc-950 border-zinc-950 text-white hover:bg-emerald-700"
+            }`}
+          >
+            {togglingDevice ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : deviceSubscribed ? (
+              <Bell className="w-3.5 h-3.5" />
+            ) : (
+              <BellOff className="w-3.5 h-3.5" />
+            )}
+            {deviceSubscribed ? "Ativado neste Aparelho (Desativar)" : "Ativar neste Aparelho"}
+          </button>
         </div>
       </div>
 
