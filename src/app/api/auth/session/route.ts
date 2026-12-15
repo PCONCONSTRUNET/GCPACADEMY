@@ -1,8 +1,10 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { logAuditEvent } from "@/lib/cloudflare/audit";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   ADMIN_AUTH_COOKIE,
+  isAllowedAdminEmail,
   PERSISTENT_COOKIE_BASE_OPTIONS,
   PERSISTENT_COOKIE_MAX_AGE,
 } from "@/lib/supabase/constants";
@@ -114,7 +116,12 @@ export async function POST(request: NextRequest) {
       .eq("id", data.user.id)
       .single();
 
-    if (!profile || profile.role !== "admin" || profile.status !== "active") {
+    if (
+      !isAllowedAdminEmail(data.user.email) ||
+      !profile ||
+      profile.role !== "admin" ||
+      profile.status !== "active"
+    ) {
       await supabase.auth.signOut({ scope: "local" });
       return applyCookies(
         NextResponse.json(
@@ -125,6 +132,16 @@ export async function POST(request: NextRequest) {
       );
     }
   }
+
+  await logAuditEvent({
+    category: "auth",
+    action: scope === "admin" ? "auth.admin_login" : "auth.login_success",
+    actorId: data.user.id,
+    actorEmail: data.user.email,
+    actorRole: scope,
+    request,
+    details: { scope },
+  });
 
   return applyCookies(
     NextResponse.json({

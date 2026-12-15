@@ -3,10 +3,17 @@
 import { useMemo, useState } from "react";
 import {
   Download,
+  FileText,
+  Loader2,
   RefreshCw,
   Search,
   ShieldAlert,
 } from "lucide-react";
+import { downloadAuditPdf } from "@/lib/audit-pdf";
+import {
+  AUDIT_CATEGORY_LABELS,
+  describeAuditLogPt,
+} from "@/lib/audit-pt";
 import type { AuditCategory, AuditLogEntry } from "@/lib/cloudflare/audit";
 import { formatDateTimeSecondsBR } from "@/lib/format";
 
@@ -14,16 +21,6 @@ interface AdminAuditPanelProps {
   initialLogs: AuditLogEntry[];
   notify: (msg: string) => void;
 }
-
-const CATEGORY_LABELS: Record<"all" | AuditCategory, string> = {
-  all: "Todas",
-  admin: "Admin",
-  payment: "Pagamentos",
-  member: "Alunos",
-  security: "Segurança",
-  auth: "Autenticação",
-  system: "Sistema",
-};
 
 const CATEGORY_BADGE: Record<AuditCategory, string> = {
   admin: "bg-indigo-50 border-indigo-200 text-indigo-800",
@@ -39,18 +36,22 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
   const [category, setCategory] = useState<"all" | AuditCategory>("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return logs.filter((log) => {
       if (category !== "all" && log.category !== category) return false;
       if (!q) return true;
+      const pt = describeAuditLogPt(log);
       return (
+        pt.titlePt.toLowerCase().includes(q) ||
+        pt.rolePt.toLowerCase().includes(q) ||
+        pt.detailsPt.toLowerCase().includes(q) ||
         log.action.toLowerCase().includes(q) ||
         (log.actor_email || "").toLowerCase().includes(q) ||
         (log.entity_id || "").toLowerCase().includes(q) ||
-        (log.ip_address || "").toLowerCase().includes(q) ||
-        (log.details || "").toLowerCase().includes(q)
+        (log.ip_address || "").toLowerCase().includes(q)
       );
     });
   }, [logs, category, query]);
@@ -73,36 +74,52 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
     }
   }
 
+  async function handleDownloadPdf() {
+    setExportingPdf(true);
+    try {
+      await downloadAuditPdf({
+        logs: filtered,
+        filterLabel: AUDIT_CATEGORY_LABELS[category],
+      });
+      notify("Relatório PDF da auditoria gerado!");
+    } catch {
+      notify("Não foi possível gerar o PDF da auditoria agora.");
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   function handleExportCsv() {
     const headers = [
       "ID",
-      "Data/Hora (UTC)",
+      "Data/Hora (BRT)",
       "Categoria",
       "Ação",
-      "Ator (E-mail)",
+      "Código Técnico",
+      "Responsável (E-mail)",
       "Perfil",
-      "Entidade",
       "ID Entidade",
       "IP",
-      "Detalhes",
+      "Resumo",
     ];
     const escape = (val: string | null | undefined) =>
       `"${String(val || "").replace(/"/g, '""')}"`;
 
-    const rows = filtered.map((l) =>
-      [
+    const rows = filtered.map((l) => {
+      const pt = describeAuditLogPt(l);
+      return [
         escape(l.id),
-        escape(l.created_at),
-        escape(l.category),
+        escape(formatDateTimeSecondsBR(l.created_at)),
+        escape(AUDIT_CATEGORY_LABELS[l.category] || l.category),
+        escape(pt.titlePt),
         escape(l.action),
         escape(l.actor_email),
-        escape(l.actor_role),
-        escape(l.entity_type),
+        escape(pt.rolePt),
         escape(l.entity_id),
         escape(l.ip_address),
-        escape(l.details),
-      ].join(",")
-    );
+        escape(pt.detailsPt),
+      ].join(",");
+    });
 
     const csv = [headers.join(","), ...rows].join("\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
@@ -112,7 +129,7 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
     a.download = `auditoria-gcp-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    notify("Relatório CSV de auditoria exportado!");
+    notify("Planilha CSV de auditoria exportada!");
   }
 
   return (
@@ -128,13 +145,12 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
                 Auditoria Geral &amp; Conformidade (LGPD)
               </h2>
               <p className="text-xs text-zinc-500">
-                Registro imutável em Cloudflare D1 de acessos, alterações administrativas,
-                pagamentos, webhooks, crons e verificações de segurança.
+                Histórico completo em português de logins, edições, exclusões, pagamentos, notificações e verificações de segurança.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleRefresh}
@@ -147,10 +163,23 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="h-10 px-3.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-xs font-bold text-white inline-flex items-center gap-1.5"
+              className="h-10 px-3.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-800 inline-flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5 text-[#0be80b]" />
-              Exportar CSV
+              <Download className="w-3.5 h-3.5 text-emerald-700" />
+              CSV
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={exportingPdf}
+              className="h-10 px-3.5 rounded-xl bg-zinc-950 hover:bg-emerald-700 text-xs font-bold text-white inline-flex items-center gap-1.5 disabled:opacity-60 transition"
+            >
+              {exportingPdf ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0be80b]" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 text-[#0be80b]" />
+              )}
+              Baixar PDF
             </button>
           </div>
         </div>
@@ -161,13 +190,13 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por ação, e-mail, IP ou ID..."
+              placeholder="Buscar por ação, e-mail, IP ou descrição..."
               className="w-full h-10 pl-10 pr-3.5 rounded-xl border border-zinc-300 text-sm bg-white"
             />
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(CATEGORY_LABELS) as Array<"all" | AuditCategory>).map((cat) => (
+            {(Object.keys(AUDIT_CATEGORY_LABELS) as Array<"all" | AuditCategory>).map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -178,7 +207,7 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
                     : "bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50"
                 }`}
               >
-                {CATEGORY_LABELS[cat]}
+                {AUDIT_CATEGORY_LABELS[cat]}
               </button>
             ))}
           </div>
@@ -192,57 +221,58 @@ export function AdminAuditPanel({ initialLogs, notify }: AdminAuditPanelProps) {
           </div>
         ) : (
           <div className="divide-y divide-zinc-200/80">
-            {filtered.map((log) => (
-              <div
-                key={log.id}
-                className="p-3.5 sm:p-4 hover:bg-zinc-50/70 transition space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase ${
-                        CATEGORY_BADGE[log.category] || CATEGORY_BADGE.system
-                      }`}
-                    >
-                      {CATEGORY_LABELS[log.category] || log.category}
-                    </span>
-                    <span className="font-mono text-xs font-bold text-zinc-950">
-                      {log.action}
+            {filtered.map((log) => {
+              const pt = describeAuditLogPt(log);
+              return (
+                <div
+                  key={log.id}
+                  className="p-3.5 sm:p-4 hover:bg-zinc-50/70 transition space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase ${
+                          CATEGORY_BADGE[log.category] || CATEGORY_BADGE.system
+                        }`}
+                      >
+                        {AUDIT_CATEGORY_LABELS[log.category] || log.category}
+                      </span>
+                      <span className="text-sm font-bold text-zinc-950">
+                        {pt.titlePt}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-zinc-500">
+                      {formatDateTimeSecondsBR(log.created_at)}
                     </span>
                   </div>
-                  <span className="text-[11px] font-medium text-zinc-500">
-                    {formatDateTimeSecondsBR(log.created_at)}
-                  </span>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600">
-                  {log.actor_email && (
-                    <span>
-                      Ator: <strong className="text-zinc-900">{log.actor_email}</strong>
-                    </span>
-                  )}
-                  {log.actor_role && (
-                    <span className="text-zinc-500">Perfil: {log.actor_role}</span>
-                  )}
-                  {log.ip_address && (
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      IP: {log.ip_address}
-                    </span>
-                  )}
-                  {log.entity_id && (
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      ID: {log.entity_id}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600">
+                    {log.actor_email && (
+                      <span>
+                        Responsável: <strong className="text-zinc-900">{log.actor_email}</strong>
+                      </span>
+                    )}
+                    <span>Perfil: {pt.rolePt}</span>
+                    {log.ip_address && (
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        IP: {log.ip_address}
+                      </span>
+                    )}
+                    {log.entity_id && (
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        Ref.: {log.entity_id}
+                      </span>
+                    )}
+                  </div>
+
+                  {pt.detailsPt && (
+                    <div className="text-xs bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-zinc-700">
+                      {pt.detailsPt}
+                    </div>
                   )}
                 </div>
-
-                {log.details && (
-                  <pre className="text-[11px] font-mono bg-zinc-50 border border-zinc-200 rounded-lg p-2 text-zinc-700 overflow-x-auto">
-                    {log.details}
-                  </pre>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
