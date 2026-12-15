@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight, Play } from "lucide-react";
 import { DifferentialsSection } from "@/components/DifferentialsSection";
 import { PlansSection } from "@/components/PlansSection";
 import { PresentationVideoPlayer } from "@/components/PresentationVideoPlayer";
@@ -120,30 +120,44 @@ export default async function HomePage() {
       </section>
 
       {/* Vídeo de Apresentação (16:9 Câmera Deitada) */}
-      {settings.presentation_video_url && (
-        <section className="py-10 sm:py-14 bg-zinc-50/70 border-b border-zinc-200/80">
-          <div className="max-w-4xl mx-auto px-4 space-y-6">
-            <ScrollReveal>
-              <div className="text-center max-w-xl mx-auto space-y-2">
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-                  Apresentação
-                </p>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-zinc-950">
-                  Conheça a {settings.brand_name} por dentro
-                </h2>
-                <ScrollFillLine widthClass="w-20" className="mx-auto pt-0.5" />
-              </div>
-            </ScrollReveal>
+      <section className="py-10 sm:py-14 bg-zinc-50/70 border-b border-zinc-200/80">
+        <div className="max-w-4xl mx-auto px-4 space-y-6">
+          <ScrollReveal>
+            <div className="text-center max-w-xl mx-auto space-y-2">
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
+                Apresentação
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-zinc-950">
+                Conheça a {settings.brand_name} por dentro
+              </h2>
+              <ScrollFillLine widthClass="w-20" className="mx-auto pt-0.5" />
+            </div>
+          </ScrollReveal>
 
-            <ScrollReveal delayMs={120}>
+          <ScrollReveal delayMs={120}>
+            {settings.presentation_video_url ? (
               <PresentationVideoPlayer
                 url={settings.presentation_video_url}
                 title={`Apresentação ${settings.brand_name}`}
               />
-            </ScrollReveal>
-          </div>
-        </section>
-      )}
+            ) : (
+              <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 shadow-lg flex flex-col items-center justify-center text-center px-6 gap-3">
+                <div className="w-16 h-16 rounded-full bg-[#0be80b]/15 border border-[#0be80b]/40 text-[#0be80b] flex items-center justify-center shadow-[0_0_30px_rgba(11,232,11,0.18)]">
+                  <Play className="w-7 h-7 fill-current ml-0.5" />
+                </div>
+                <div className="space-y-1 max-w-md">
+                  <p className="font-display text-base sm:text-lg font-bold text-white">
+                    Vídeo de Apresentação da Mentoria
+                  </p>
+                  <p className="text-xs sm:text-sm text-zinc-400">
+                    Em breve disponível aqui — adicione o link do vídeo no painel administrativo para exibir em 16:9.
+                  </p>
+                </div>
+              </div>
+            )}
+          </ScrollReveal>
+        </div>
+      </section>
 
       {/* Planos em destaque (Toggle no mobile, Lado a lado no desktop) */}
       <section
