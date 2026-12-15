@@ -1,5 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Play } from "lucide-react";
+
+export const metadata: Metadata = {
+  manifest: "/manifest.webmanifest",
+};
 import { DifferentialsSection } from "@/components/DifferentialsSection";
 import { PlansSection } from "@/components/PlansSection";
 import { PresentationVideoPlayer } from "@/components/PresentationVideoPlayer";
